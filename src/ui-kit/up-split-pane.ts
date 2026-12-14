@@ -25,6 +25,7 @@ export class UpSplitPaneElement extends BaseElement {
 
     shadow.innerHTML = `
       <div class="pane-primary"><slot name="primary"></slot></div>
+      <div class="pane-secondary"><slot name="secondary"></slot></div>
       <div
         class="divider"
         role="separator"
@@ -32,7 +33,6 @@ export class UpSplitPaneElement extends BaseElement {
         aria-label="Resize panels (double-click to reset)"
         tabindex="0"
       ></div>
-      <div class="pane-secondary"><slot name="secondary"></slot></div>
     `;
 
     this.dividerEl = shadow.querySelector(".divider")!;

@@ -28,6 +28,25 @@ import type { WorkspaceStore } from "./workspace-store";
 
 const INITIAL_LIMIT = 60;
 const PAGE_INCREMENT = 60;
+const FOCUSABLE_SEL = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+
+function focusFirstInDetail(): void {
+  if (typeof document === "undefined") return;
+  const tryFocus = () => {
+    const pane = document.getElementById("detail-pane");
+    const target = pane && [...pane.querySelectorAll<HTMLElement>(FOCUSABLE_SEL)].find((el) => el.getClientRects().length > 0);
+    if (target) target.focus();
+    return Boolean(target);
+  };
+  queueMicrotask(() => {
+    if (!tryFocus() && typeof requestAnimationFrame !== "undefined") requestAnimationFrame(tryFocus);
+  });
+}
+
+function focusTableBody(): void {
+  if (typeof document === "undefined") return;
+  document.querySelector<HTMLElement>("#master-pane tbody")?.focus({ preventScroll: true });
+}
 
 export type DialogName = "settings" | "preview" | null;
 export type SyncPulseKind = "synced" | "error" | null;
@@ -141,20 +160,26 @@ export function createUiStore(workspace: WorkspaceStore) {
     detailPane$.next({ mode: "read", localId });
   }
 
-  function closeDetail(): void {
+  function closeDetail(restoreTableFocus = false): void {
     if (detailPane$.value.mode !== "closed") playSfx("close");
     detailPane$.next({ mode: "closed", userClosed: true });
+    if (restoreTableFocus) queueMicrotask(focusTableBody);
   }
 
-  function cancelForm(): void {
+  function cancelForm(restoreFocus = false): void {
     const cur = detailPane$.value;
     if (cur.mode === "edit") {
       playSfx("close");
       detailPane$.next({ mode: "read", localId: cur.localId });
+      if (restoreFocus) focusFirstInDetail();
     } else if (cur.mode === "create") {
       playSfx("close");
       const firstId = latestVisible[0]?.localId;
       detailPane$.next(firstId ? { mode: "read", localId: firstId } : { mode: "closed", userClosed: false });
+      if (restoreFocus) {
+        if (firstId) focusFirstInDetail();
+        else queueMicrotask(focusTableBody);
+      }
     }
   }
 
@@ -179,9 +204,29 @@ export function createUiStore(workspace: WorkspaceStore) {
     const cur = detailPane$.value;
     const curId = cur.mode === "read" || cur.mode === "edit" ? cur.localId : null;
     const idx = curId ? latestVisible.findIndex((r) => r.localId === curId) : -1;
-    const nextId = latestVisible[idx < 0 ? 0 : (idx + delta + latestVisible.length) % latestVisible.length].localId;
+    const targetIdx = idx < 0 ? (delta > 0 ? 0 : latestVisible.length - 1) : (idx + delta + latestVisible.length) % latestVisible.length;
+    const nextId = latestVisible[targetIdx].localId;
     if (nextId !== curId) playSfx("nav");
     selectItem(nextId);
+  }
+
+  function selectEdge(edge: "first" | "last"): void {
+    if (!latestVisible.length) return;
+    const nextId = latestVisible[edge === "first" ? 0 : latestVisible.length - 1].localId;
+    const cur = detailPane$.value;
+    const curId = cur.mode === "read" || cur.mode === "edit" ? cur.localId : null;
+    if (nextId !== curId) playSfx("nav");
+    selectItem(nextId);
+  }
+
+  function enterDetail(): void {
+    if (!latestVisible.length) return;
+    const cur = detailPane$.value;
+    if (cur.mode === "closed") {
+      playSfx("open");
+      selectItem(latestVisible[0].localId);
+    }
+    focusFirstInDetail();
   }
 
   const lifecycleEffect$ = new Observable<void>(() => {
@@ -251,9 +296,6 @@ export function createUiStore(workspace: WorkspaceStore) {
         return;
       }
 
-      const active = document.activeElement as HTMLElement | null;
-      const inField = !active || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable || Boolean(active.closest(".cm-editor"));
-
       if (e.key === "Escape") {
         let hasOpenPopover = false;
         try {
@@ -262,15 +304,19 @@ export function createUiStore(workspace: WorkspaceStore) {
           // Ignore environments without :popover-open selector support
         }
         if (e.defaultPrevented || activeDialog$.value !== null || hasOpenPopover) return;
-        if (pane.mode === "create" || pane.mode === "edit") cancelForm();
-        else if (!inField && pane.mode === "read") closeDetail();
-        return;
-      }
-
-      if (inField || !latestVisible.length || activeDialog$.value !== null) return;
-      if (e.key === "ArrowDown" || e.key === "j" || e.key === "ArrowUp" || e.key === "k") {
-        e.preventDefault();
-        stepSelection(e.key === "ArrowDown" || e.key === "j" ? 1 : -1);
+        const active = document.activeElement as HTMLElement | null;
+        const inDetail = Boolean(active?.closest("#detail-pane"));
+        const inUnrelatedField =
+          !inDetail &&
+          Boolean(active && (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable || active.closest(".cm-editor")));
+        if (inUnrelatedField) return;
+        if (pane.mode === "create" || pane.mode === "edit") {
+          e.preventDefault();
+          cancelForm(true);
+        } else if (pane.mode === "read") {
+          e.preventDefault();
+          closeDetail(true);
+        }
       }
     };
 
@@ -362,8 +408,10 @@ export function createUiStore(workspace: WorkspaceStore) {
     },
 
     selectItem,
-    closeDetail,
+    closeDetail: () => closeDetail(false),
     stepSelection,
+    selectEdge,
+    enterDetail,
 
     startCreate(rawQuery: string) {
       playSfx("open");
@@ -380,7 +428,7 @@ export function createUiStore(workspace: WorkspaceStore) {
       if (cur.mode === "create" || cur.mode === "edit") detailPane$.next({ ...cur, draft: updater(cur.draft) });
     },
 
-    cancelForm,
+    cancelForm: () => cancelForm(false),
     commitForm,
 
     async jumpIssueNumber(num: number) {

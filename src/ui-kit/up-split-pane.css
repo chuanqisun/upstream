@@ -12,6 +12,7 @@
 }
 
 .pane-primary {
+  order: 1;
   display: flex;
   flex: 0 1 var(--split-pct);
   min-width: 0;
@@ -20,6 +21,7 @@
 }
 
 .pane-secondary {
+  order: 3;
   display: flex;
   flex: 1 1 0;
   min-width: 0;
@@ -28,6 +30,7 @@
 }
 
 .divider {
+  order: 2;
   flex: 0 0 5px;
   cursor: col-resize;
   background: var(--bgColor-default);

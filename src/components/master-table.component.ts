@@ -2,6 +2,7 @@ import { html, nothing } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
 import { combineLatest, map, Observable } from "rxjs";
+import { playSfx } from "../audio/sfx";
 import {
   fieldKey,
   formatFieldValue,
@@ -25,6 +26,9 @@ export interface MasterTableProps {
   isDetailReadMode$: Observable<boolean>;
   isConfigured$: Observable<boolean>;
   onSelect: (item: KnowledgeItemSummary) => void;
+  onStepSelection: (delta: 1 | -1) => void;
+  onSelectEdge: (edge: "first" | "last") => void;
+  onEnterItem: () => void;
   onToggleSort: (key: SortKey, defaultDir: SortDir) => void;
   onLoadMore: () => void;
   onOpenSettings: () => void;
@@ -57,6 +61,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   let rootEl: HTMLElement | null = null;
   let tbodyEl: HTMLElement | null = null;
   let activeSelectionId: string | null = null;
+  let activeHeadKey: SortKey = "num";
 
   const activeSelectedId$ = derive([props.selectedLocalId$, props.isDetailReadMode$], (id, isRead) => (isRead ? id : null));
 
@@ -65,15 +70,78 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
     if (!tbodyEl) return;
     const prev = tbodyEl.querySelector<HTMLElement>('tr[aria-selected="true"]');
     if (prev && prev.dataset.localId !== nextId) prev.setAttribute("aria-selected", "false");
-    if (!nextId) return;
+    if (!nextId) {
+      tbodyEl.removeAttribute("aria-activedescendant");
+      return;
+    }
     const target = tbodyEl.querySelector<HTMLElement>(`tr[data-local-id="${CSS.escape(nextId)}"]`);
     if (target) {
       target.setAttribute("aria-selected", "true");
+      tbodyEl.setAttribute("aria-activedescendant", target.id);
       if (scrollIntoView) target.scrollIntoView({ block: "nearest" });
+    } else {
+      tbodyEl.removeAttribute("aria-activedescendant");
     }
   }
 
-  function renderHeaderCell(cls: string, label: string, key: SortKey, defaultDir: SortDir, sort: SortState | null, dataType?: string) {
+  function onHeadKeyDown(e: KeyboardEvent): void {
+    const key = e.key;
+    if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+    const thead = e.currentTarget as HTMLElement;
+    const btns = [...thead.querySelectorAll<HTMLButtonElement>(".sort-btn")];
+    if (btns.length <= 1) return;
+    const current = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(".sort-btn");
+    const idx = current ? btns.indexOf(current) : -1;
+    if (idx < 0) return;
+
+    e.preventDefault();
+    let nextIdx = idx;
+    if (key === "ArrowRight") nextIdx = (idx + 1) % btns.length;
+    else if (key === "ArrowLeft") nextIdx = (idx - 1 + btns.length) % btns.length;
+    else if (key === "Home") nextIdx = 0;
+    else if (key === "End") nextIdx = btns.length - 1;
+
+    const target = btns[nextIdx];
+    const nextKey = target?.dataset.sortKey as SortKey | undefined;
+    if (!target || !nextKey || nextIdx === idx) return;
+
+    activeHeadKey = nextKey;
+    for (const b of btns) b.tabIndex = b === target ? 0 : -1;
+    playSfx("nav");
+    target.focus();
+  }
+
+  function onHeadFocusIn(e: FocusEvent): void {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(".sort-btn");
+    const key = btn?.dataset.sortKey as SortKey | undefined;
+    if (!btn || !key) return;
+    activeHeadKey = key;
+    const thead = e.currentTarget as HTMLElement;
+    for (const b of thead.querySelectorAll<HTMLButtonElement>(".sort-btn")) {
+      b.tabIndex = b === btn ? 0 : -1;
+    }
+  }
+
+  function onBodyKeyDown(e: KeyboardEvent): void {
+    if (e.key === "ArrowDown" || e.key === "j") {
+      e.preventDefault();
+      props.onStepSelection(1);
+    } else if (e.key === "ArrowUp" || e.key === "k") {
+      e.preventDefault();
+      props.onStepSelection(-1);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      props.onSelectEdge("first");
+    } else if (e.key === "End") {
+      e.preventDefault();
+      props.onSelectEdge("last");
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      props.onEnterItem();
+    }
+  }
+
+  function renderHeaderCell(cls: string, label: string, key: SortKey, defaultDir: SortDir, sort: SortState | null, isTabStop: boolean, dataType?: string) {
     const active = sort?.key === key;
     const ariaSort = active ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
     return html`
@@ -81,6 +149,8 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
         <button
           type="button"
           class="sort-btn"
+          data-sort-key=${key}
+          tabindex=${isTabStop ? "0" : "-1"}
           @click=${() => {
             if (rootEl) rootEl.scrollTop = 0;
             props.onToggleSort(key, defaultDir);
@@ -99,19 +169,30 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
     (a, b) => a.empty === b.empty && a.isConfigured === b.isConfigured,
   );
 
-  const headView$ = derive(
-    [props.columns$, props.sort$],
-    (columns, sort) => html`
+  const headView$ = derive([props.columns$, props.sort$], (columns, sort) => {
+    const validKeys = new Set<SortKey>(["num", "title", "labels", ...columns.map((c) => fieldKey(c.id)), "updated"]);
+    const stopKey: SortKey = validKeys.has(activeHeadKey) ? activeHeadKey : "num";
+    return html`
       <tr>
-        ${renderHeaderCell("col-num", "#", "num", "desc", sort)} ${renderHeaderCell("col-title", "Title", "title", "asc", sort)}
-        ${renderHeaderCell("col-labels", "Labels", "labels", "asc", sort)}
-        ${columns.map((col, i) =>
-          renderHeaderCell(`col-f${i}`, col.name, fieldKey(col.id), col.dataType === "NUMBER" || col.dataType === "DATE" ? "desc" : "asc", sort, col.dataType),
-        )}
-        ${renderHeaderCell("col-updated", "Updated", "updated", "desc", sort)}
+        ${renderHeaderCell("col-num", "#", "num", "desc", sort, stopKey === "num")}
+        ${renderHeaderCell("col-title", "Title", "title", "asc", sort, stopKey === "title")}
+        ${renderHeaderCell("col-labels", "Labels", "labels", "asc", sort, stopKey === "labels")}
+        ${columns.map((col, i) => {
+          const key = fieldKey(col.id);
+          return renderHeaderCell(
+            `col-f${i}`,
+            col.name,
+            key,
+            col.dataType === "NUMBER" || col.dataType === "DATE" ? "desc" : "asc",
+            sort,
+            stopKey === key,
+            col.dataType,
+          );
+        })}
+        ${renderHeaderCell("col-updated", "Updated", "updated", "desc", sort, stopKey === "updated")}
       </tr>
-    `,
-  );
+    `;
+  });
 
   const rowsView$ = combineLatest([props.list$, props.columns$, props.labelMap$]).pipe(
     map(([{ items, totalCount }, columns, labelMap]) => {
@@ -130,6 +211,8 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
           const updated = formatRelativeTime(updatedIso, nowMs);
           return html`
             <tr
+              id=${`row-${it.localId}`}
+              role="option"
               data-local-id=${it.localId}
               data-sync=${it.syncStatus}
               aria-selected=${String(it.localId === activeSelectionId)}
@@ -186,10 +269,17 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
           `
         : html`
             <table>
-              <thead>
+              <thead @keydown=${onHeadKeyDown} @focusin=${onHeadFocusIn}>
                 ${observe(headView$)}
               </thead>
               <tbody
+                tabindex="0"
+                role="listbox"
+                aria-label="Items"
+                @focus=${() => {
+                  tbodyEl?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+                }}
+                @keydown=${onBodyKeyDown}
                 ${ref((el) => {
                   tbodyEl = (el as HTMLElement) || null;
                   if (tbodyEl) syncSelectedRowDom(activeSelectionId, false);

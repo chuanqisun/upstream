@@ -133,7 +133,20 @@ export const ConflictPanelComponent = component((props: ConflictPanelProps) => {
 
     return renderFlash({
       title: `Merge: ${conflicts.map(labelFor).join(", ")}`,
-      body: html`<div class="merge-box">${conflicts.map(renderMergeInput)}</div>`,
+      body: html`
+        <div
+          class="merge-box"
+          @keydown=${(e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              merge$.next(null);
+            }
+          }}
+        >
+          ${conflicts.map(renderMergeInput)}
+        </div>
+      `,
       actions: html`
         <button
           type="button"

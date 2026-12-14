@@ -4,6 +4,7 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scroll-padding-top: 34px;
   background: var(--bgColor-default);
   container-type: inline-size;
   container-name: master;
@@ -53,6 +54,13 @@
 
         &:active {
           opacity: 0.72;
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--fgColor-accent);
+          outline-offset: 2px;
+          border-radius: var(--radius-sm);
+          color: var(--fgColor-default);
         }
 
         & .th-lbl {
@@ -108,6 +116,16 @@
         & .sort-btn {
           justify-content: flex-end;
         }
+      }
+    }
+
+    & tbody {
+      outline: none;
+
+      &:focus-visible:not([aria-activedescendant]),
+      &:focus-visible tr[aria-selected="true"] {
+        outline: 2px solid var(--fgColor-accent);
+        outline-offset: -2px;
       }
     }
 
