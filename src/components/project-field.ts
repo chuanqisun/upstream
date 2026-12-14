@@ -1,7 +1,24 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { formatFieldValue, formatItemNum, type FieldValue, type KnowledgeItem, type LabelRecord, type ProjectFieldRecord } from "../domain/item";
 import { icon, renderPill, renderPillPicker } from "../ui-kit";
-import { renderTextWithLinks } from "./markdown-view";
+
+const TEXT_LINK_RE = /(https?:\/\/[^\s<>]+|\b10\.\d{4,9}\/[^\s<>]+)/g;
+
+function renderTextWithLinks(text: string): Array<string | TemplateResult> {
+  if (!text) return [""];
+  return text.split(TEXT_LINK_RE).map((part) => {
+    if (!part) return "";
+    if (/^https?:\/\//i.test(part)) {
+      const clean = part.replace(/[),.;]+$/, "");
+      return html`<a href=${clean} target="_blank" rel="noreferrer">${clean}</a>${part.slice(clean.length)}`;
+    }
+    if (/^10\.\d{4,9}\//.test(part)) {
+      const clean = part.replace(/[),.;]+$/, "");
+      return html`<a href=${`https://doi.org/${clean}`} target="_blank" rel="noreferrer">${clean}</a>${part.slice(clean.length)}`;
+    }
+    return part;
+  });
+}
 
 const OPTION_COLORS = new Set(["gray", "blue", "green", "yellow", "orange", "red", "pink", "purple"]);
 

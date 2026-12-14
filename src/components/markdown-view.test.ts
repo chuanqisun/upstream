@@ -79,4 +79,12 @@ describe("marked GFM -> Lit renderer", () => {
     expect(out).toContain("<summary>More</summary>");
     expect(out).toContain("<strong>bold</strong>");
   });
+
+  it("preserves trailing blocks after an unclosed <details> and renders static chips without click handlers", () => {
+    const md = "<details><summary>Open</summary>\n\nTrailing #65 paragraph";
+    const out = flattenTemplate(renderMarkdownBlocks(md, {}));
+    expect(out).toContain("Trailing ");
+    expect(out).toContain('<span class="ref-chip is-static">#65</span>');
+    expect(out).not.toContain("<button");
+  });
 });

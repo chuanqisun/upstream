@@ -22,7 +22,6 @@ interface FetchUiState {
   truncatedTotal: number | null;
 }
 
-const EMPTY_DRAFT_TITLES: ReadonlyMap<string, string> = new Map();
 const IDLE_FETCH: FetchUiState = { loading: false, settled: false, missingRemote: false, truncatedTotal: null };
 
 function formatCommentDate(iso: string): string {
@@ -69,7 +68,6 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
   }
 
   const handlers: MarkdownRenderHandlers = {
-    draftTitles: EMPTY_DRAFT_TITLES,
     onJumpIssueNumber: props.onJumpIssueNumber,
     onJumpLocalId: props.onJumpLocalId,
   };

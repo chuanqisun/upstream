@@ -65,8 +65,6 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   `;
 }
 
-const EMPTY_DRAFT_TITLES: ReadonlyMap<string, string> = new Map();
-
 export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
   const hasItem$ = slice(ui.selectedItem$, Boolean);
   const jumpLocal = (id: string) => ui.selectItem(id, true);
@@ -144,7 +142,7 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
     map(({ body, draftTitles }) =>
       body != null
         ? renderMarkdownBlocks(body, {
-            draftTitles: draftTitles ?? EMPTY_DRAFT_TITLES,
+            draftTitles: draftTitles ?? undefined,
             onJumpIssueNumber: (num) => void ui.jumpIssueNumber(num),
             onJumpLocalId: jumpLocal,
           })

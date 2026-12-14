@@ -9,7 +9,12 @@ import { component, handleRovingKeyDown, observe, slice, withEffect } from "../u
 import "./markdown-field.component.css";
 import { renderMarkdownBlocks, type MarkdownRenderHandlers } from "./markdown-view";
 
-export type MarkdownFieldMode = "write" | "preview";
+type MarkdownFieldMode = "write" | "preview";
+
+const TABS: ReadonlyArray<{ mode: MarkdownFieldMode; label: string }> = [
+  { mode: "write", label: "Write" },
+  { mode: "preview", label: "Preview" },
+];
 
 export interface MarkdownFieldProps {
   ws: WorkspaceStore;
@@ -25,8 +30,6 @@ export interface MarkdownFieldProps {
   onJumpIssueNumber?: (num: number) => void;
   onJumpLocalId?: (localId: string) => void;
 }
-
-const EMPTY_DRAFT_TITLES: ReadonlyMap<string, string> = new Map();
 
 export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
   const mode$ = new BehaviorSubject<MarkdownFieldMode>("write");
@@ -50,13 +53,19 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
     });
   };
 
-  const handlers: MarkdownRenderHandlers = {
-    draftTitles: EMPTY_DRAFT_TITLES,
-    onJumpIssueNumber: props.onJumpIssueNumber ?? (() => {}),
-    onJumpLocalId: props.onJumpLocalId ?? (() => {}),
+  const onRootKeyDown = (e: KeyboardEvent) => {
+    if (mode$.value === "preview" && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      props.onSubmit();
+    }
   };
 
-  // Only invoke marked.lexer() while Preview tab is active (zero parsing while typing)
+  const handlers: MarkdownRenderHandlers = {
+    onJumpIssueNumber: props.onJumpIssueNumber,
+    onJumpLocalId: props.onJumpLocalId,
+  };
+
+  // Only render preview while Preview tab is active (zero work while typing)
   const previewView$ = isPreview$.pipe(
     switchMap((isPrev) =>
       isPrev
@@ -75,30 +84,24 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
   });
 
   const template = html`
-    <div class="markdown-field-component" data-mode=${observe(mode$)}>
+    <div class="markdown-field-component" data-mode=${observe(mode$)} @keydown=${onRootKeyDown}>
       <div class="mf-head" role="tablist" aria-label="Editor mode" @keydown=${onTabKeyDown}>
-        <button
-          type="button"
-          class="mf-tab"
-          role="tab"
-          data-mode="write"
-          aria-selected=${observe(isPreview$.pipe(map((p) => String(!p))))}
-          tabindex=${observe(isPreview$.pipe(map((p) => (p ? "-1" : "0"))))}
-          @click=${() => setMode("write", true)}
-        >
-          Write
-        </button>
-        <button
-          type="button"
-          class="mf-tab"
-          role="tab"
-          data-mode="preview"
-          aria-selected=${observe(isPreview$.pipe(map(String)))}
-          tabindex=${observe(isPreview$.pipe(map((p) => (p ? "0" : "-1"))))}
-          @click=${() => setMode("preview")}
-        >
-          Preview
-        </button>
+        ${TABS.map((t) => {
+          const active$ = slice(mode$, (m) => m === t.mode);
+          return html`
+            <button
+              type="button"
+              class="mf-tab"
+              role="tab"
+              data-mode=${t.mode}
+              aria-selected=${observe(active$.pipe(map(String)))}
+              tabindex=${observe(active$.pipe(map((a) => (a ? "0" : "-1"))))}
+              @click=${() => setMode(t.mode, t.mode === "write")}
+            >
+              ${t.label}
+            </button>
+          `;
+        })}
       </div>
       <div class="mf-body">
         <up-markdown-editor

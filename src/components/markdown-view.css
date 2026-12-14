@@ -166,12 +166,16 @@
     font-weight: 500;
     cursor: pointer;
 
-    &:hover {
+    &.is-static {
+      cursor: default;
+    }
+
+    &:not(.is-static):hover {
       border-color: var(--fgColor-accent);
       background: var(--bgColor-accent-muted);
     }
 
-    &:active {
+    &:not(.is-static):active {
       border-color: var(--fgColor-accent);
       background: var(--bgColor-accent-muted);
       opacity: 0.76;
