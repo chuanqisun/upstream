@@ -244,6 +244,7 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
       return html`
         <div class="ct-composer">
           <up-markdown-editor
+            lazy
             placeholder="Write a comment..."
             ?disabled=${observe(sending$)}
             .value=${observe(composerText$)}

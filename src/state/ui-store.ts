@@ -30,6 +30,10 @@ const INITIAL_LIMIT = 60;
 const PAGE_INCREMENT = 60;
 const FOCUSABLE_SEL = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 
+function isFocusInDetail(): boolean {
+  return typeof document !== "undefined" && Boolean(document.activeElement?.closest("#detail-pane"));
+}
+
 function focusFirstInDetail(): void {
   if (typeof document === "undefined") return;
   const tryFocus = () => {
@@ -166,17 +170,18 @@ export function createUiStore(workspace: WorkspaceStore) {
     if (restoreTableFocus) queueMicrotask(focusTableBody);
   }
 
-  function cancelForm(restoreFocus = false): void {
+  function cancelForm(forceRestoreFocus = false): void {
     const cur = detailPane$.value;
+    const restore = forceRestoreFocus || isFocusInDetail();
     if (cur.mode === "edit") {
       playSfx("close");
       detailPane$.next({ mode: "read", localId: cur.localId });
-      if (restoreFocus) focusFirstInDetail();
+      if (restore) focusFirstInDetail();
     } else if (cur.mode === "create") {
       playSfx("close");
       const firstId = latestVisible[0]?.localId;
       detailPane$.next(firstId ? { mode: "read", localId: firstId } : { mode: "closed", userClosed: false });
-      if (restoreFocus) {
+      if (restore) {
         if (firstId) focusFirstInDetail();
         else queueMicrotask(focusTableBody);
       }
@@ -186,12 +191,14 @@ export function createUiStore(workspace: WorkspaceStore) {
   async function commitForm(): Promise<void> {
     const cur = detailPane$.value;
     if (cur.mode !== "create" && cur.mode !== "edit") return;
+    const restore = isFocusInDetail();
     try {
       if (cur.mode === "create") selectItem((await workspace.createItem(cur.draft)).localId);
       else {
         await workspace.updateItem(cur.localId, cur.draft);
         selectItem(cur.localId);
       }
+      if (restore) focusFirstInDetail();
       playSfx("save");
     } catch (err) {
       playSfx("error");
@@ -199,25 +206,20 @@ export function createUiStore(workspace: WorkspaceStore) {
     }
   }
 
-  function stepSelection(delta: 1 | -1): void {
-    if (!latestVisible.length) return;
+  function selectVisibleIndex(resolveIdx: (curIdx: number, len: number) => number): void {
+    const len = latestVisible.length;
+    if (!len) return;
     const cur = detailPane$.value;
     const curId = cur.mode === "read" || cur.mode === "edit" ? cur.localId : null;
-    const idx = curId ? latestVisible.findIndex((r) => r.localId === curId) : -1;
-    const targetIdx = idx < 0 ? (delta > 0 ? 0 : latestVisible.length - 1) : (idx + delta + latestVisible.length) % latestVisible.length;
-    const nextId = latestVisible[targetIdx].localId;
+    const curIdx = curId ? latestVisible.findIndex((r) => r.localId === curId) : -1;
+    const nextId = latestVisible[resolveIdx(curIdx, len)].localId;
     if (nextId !== curId) playSfx("nav");
     selectItem(nextId);
   }
 
-  function selectEdge(edge: "first" | "last"): void {
-    if (!latestVisible.length) return;
-    const nextId = latestVisible[edge === "first" ? 0 : latestVisible.length - 1].localId;
-    const cur = detailPane$.value;
-    const curId = cur.mode === "read" || cur.mode === "edit" ? cur.localId : null;
-    if (nextId !== curId) playSfx("nav");
-    selectItem(nextId);
-  }
+  const stepSelection = (delta: 1 | -1) => selectVisibleIndex((idx, len) => (idx < 0 ? (delta > 0 ? 0 : len - 1) : (idx + delta + len) % len));
+
+  const selectEdge = (edge: "first" | "last") => selectVisibleIndex((_idx, len) => (edge === "first" ? 0 : len - 1));
 
   function enterDetail(): void {
     if (!latestVisible.length) return;

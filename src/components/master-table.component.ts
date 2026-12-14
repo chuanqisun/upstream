@@ -13,9 +13,9 @@ import {
   type ProjectFieldRecord,
 } from "../domain/item";
 import type { SortDir, SortKey, SortState } from "../domain/view-filter";
-import { component, derive, icon, observe, onIntersect, withEffect } from "../ui-kit";
+import { component, derive, handleRovingKeyDown, icon, observe, onIntersect, syncRovingTabIndex, withEffect } from "../ui-kit";
 import "./master-table.component.css";
-import { renderFieldValue, renderItemStateIcon, renderLabelPill } from "./project-field";
+import { formatFullTimestamp, renderFieldValue, renderItemStateIcon, renderLabelPill } from "./project-field";
 
 export interface MasterTableProps {
   list$: Observable<{ items: KnowledgeItemSummary[]; totalCount: number }>;
@@ -43,9 +43,9 @@ function formatNumCell(it: KnowledgeItemSummary): string {
 }
 
 function formatRelativeTime(iso: string, nowMs: number): { label: string; full: string } {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return { label: "—", full: "" };
-  const sec = Math.max(0, Math.floor((nowMs - ms) / 1000));
+  const full = formatFullTimestamp(iso);
+  if (!full) return { label: "—", full: "" };
+  const sec = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
   let label: string;
   if (sec < 60) label = "now";
   else if (sec < 3600) label = `${Math.floor(sec / 60)}m`;
@@ -53,7 +53,6 @@ function formatRelativeTime(iso: string, nowMs: number): { label: string; full: 
   else if (sec < 2592000) label = `${Math.floor(sec / 86400)}d`;
   else if (sec < 31536000) label = `${Math.floor(sec / 2592000)}mo`;
   else label = `${Math.floor(sec / 31536000)}y`;
-  const full = new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return { label, full };
 }
 
@@ -64,62 +63,36 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   let activeHeadKey: SortKey = "num";
 
   const activeSelectedId$ = derive([props.selectedLocalId$, props.isDetailReadMode$], (id, isRead) => (isRead ? id : null));
+  const activeDescendant$ = derive([activeSelectedId$, props.list$], (id, { items }) => (id && items.some((it) => it.localId === id) ? `row-${id}` : nothing));
 
   function syncSelectedRowDom(nextId: string | null, scrollIntoView: boolean): void {
     activeSelectionId = nextId;
     if (!tbodyEl) return;
     const prev = tbodyEl.querySelector<HTMLElement>('tr[aria-selected="true"]');
     if (prev && prev.dataset.localId !== nextId) prev.setAttribute("aria-selected", "false");
-    if (!nextId) {
-      tbodyEl.removeAttribute("aria-activedescendant");
-      return;
-    }
+    if (!nextId) return;
     const target = tbodyEl.querySelector<HTMLElement>(`tr[data-local-id="${CSS.escape(nextId)}"]`);
     if (target) {
       target.setAttribute("aria-selected", "true");
-      tbodyEl.setAttribute("aria-activedescendant", target.id);
       if (scrollIntoView) target.scrollIntoView({ block: "nearest" });
-    } else {
-      tbodyEl.removeAttribute("aria-activedescendant");
     }
   }
 
-  function onHeadKeyDown(e: KeyboardEvent): void {
-    const key = e.key;
-    if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
-    const thead = e.currentTarget as HTMLElement;
-    const btns = [...thead.querySelectorAll<HTMLButtonElement>(".sort-btn")];
-    if (btns.length <= 1) return;
-    const current = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(".sort-btn");
-    const idx = current ? btns.indexOf(current) : -1;
-    if (idx < 0) return;
-
-    e.preventDefault();
-    let nextIdx = idx;
-    if (key === "ArrowRight") nextIdx = (idx + 1) % btns.length;
-    else if (key === "ArrowLeft") nextIdx = (idx - 1 + btns.length) % btns.length;
-    else if (key === "Home") nextIdx = 0;
-    else if (key === "End") nextIdx = btns.length - 1;
-
-    const target = btns[nextIdx];
-    const nextKey = target?.dataset.sortKey as SortKey | undefined;
-    if (!target || !nextKey || nextIdx === idx) return;
-
-    activeHeadKey = nextKey;
-    for (const b of btns) b.tabIndex = b === target ? 0 : -1;
-    playSfx("nav");
-    target.focus();
-  }
+  const onHeadKeyDown = (e: KeyboardEvent) => {
+    handleRovingKeyDown<HTMLButtonElement>(e, ".sort-btn", {
+      syncTabIndex: true,
+      onMove: (target) => {
+        if (target.dataset.sortKey) activeHeadKey = target.dataset.sortKey as SortKey;
+        playSfx("nav");
+      },
+    });
+  };
 
   function onHeadFocusIn(e: FocusEvent): void {
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(".sort-btn");
-    const key = btn?.dataset.sortKey as SortKey | undefined;
-    if (!btn || !key) return;
-    activeHeadKey = key;
-    const thead = e.currentTarget as HTMLElement;
-    for (const b of thead.querySelectorAll<HTMLButtonElement>(".sort-btn")) {
-      b.tabIndex = b === btn ? 0 : -1;
-    }
+    if (!btn?.dataset.sortKey) return;
+    activeHeadKey = btn.dataset.sortKey as SortKey;
+    syncRovingTabIndex(e.currentTarget as HTMLElement, ".sort-btn", btn);
   }
 
   function onBodyKeyDown(e: KeyboardEvent): void {
@@ -170,26 +143,23 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   );
 
   const headView$ = derive([props.columns$, props.sort$], (columns, sort) => {
-    const validKeys = new Set<SortKey>(["num", "title", "labels", ...columns.map((c) => fieldKey(c.id)), "updated"]);
-    const stopKey: SortKey = validKeys.has(activeHeadKey) ? activeHeadKey : "num";
+    const specs: Array<{ cls: string; label: string; key: SortKey; defaultDir: SortDir; dataType?: string }> = [
+      { cls: "col-num", label: "#", key: "num", defaultDir: "desc" },
+      { cls: "col-title", label: "Title", key: "title", defaultDir: "asc" },
+      { cls: "col-labels", label: "Labels", key: "labels", defaultDir: "asc" },
+      ...columns.map((col, i) => ({
+        cls: `col-f${i}`,
+        label: col.name,
+        key: fieldKey(col.id),
+        defaultDir: (col.dataType === "NUMBER" || col.dataType === "DATE" ? "desc" : "asc") as SortDir,
+        dataType: col.dataType,
+      })),
+      { cls: "col-updated", label: "Updated", key: "updated", defaultDir: "desc" },
+    ];
+    const stopKey: SortKey = specs.some((s) => s.key === activeHeadKey) ? activeHeadKey : "num";
     return html`
       <tr>
-        ${renderHeaderCell("col-num", "#", "num", "desc", sort, stopKey === "num")}
-        ${renderHeaderCell("col-title", "Title", "title", "asc", sort, stopKey === "title")}
-        ${renderHeaderCell("col-labels", "Labels", "labels", "asc", sort, stopKey === "labels")}
-        ${columns.map((col, i) => {
-          const key = fieldKey(col.id);
-          return renderHeaderCell(
-            `col-f${i}`,
-            col.name,
-            key,
-            col.dataType === "NUMBER" || col.dataType === "DATE" ? "desc" : "asc",
-            sort,
-            stopKey === key,
-            col.dataType,
-          );
-        })}
-        ${renderHeaderCell("col-updated", "Updated", "updated", "desc", sort, stopKey === "updated")}
+        ${specs.map((s) => renderHeaderCell(s.cls, s.label, s.key, s.defaultDir, sort, s.key === stopKey, s.dataType))}
       </tr>
     `;
   });
@@ -276,6 +246,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
                 tabindex="0"
                 role="listbox"
                 aria-label="Items"
+                aria-activedescendant=${observe(activeDescendant$)}
                 @focus=${() => {
                   tbodyEl?.querySelector<HTMLElement>('tr[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
                 }}

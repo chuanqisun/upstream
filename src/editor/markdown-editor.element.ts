@@ -1,12 +1,14 @@
-import { BaseElement } from "../ui-kit";
 import type { KnowledgeItem } from "../domain/item";
 import type { MediaUrlResolver } from "../media/resolver";
+import { BaseElement } from "../ui-kit";
 import type { MarkdownEditorHandle } from "./markdown-editor";
 
 export class UpMarkdownEditorElement extends BaseElement {
   static observedAttributes = ["disabled"];
 
   private handle: MarkdownEditorHandle | null = null;
+  private stubEl: HTMLTextAreaElement | null = null;
+  private mountRequested = false;
   private mountSeq = 0;
   private _value = "";
   private _placeholder = "";
@@ -21,7 +23,7 @@ export class UpMarkdownEditorElement extends BaseElement {
 
   set mediaResolver(next: MediaUrlResolver | null) {
     this._mediaResolver = next;
-    if (next && this.isConnected && !this.handle) this.tryMount();
+    if (next && this.isConnected && !this.handle && (!this.hasAttribute("lazy") || this.mountRequested)) this.tryMount();
   }
 
   get value(): string {
@@ -32,6 +34,7 @@ export class UpMarkdownEditorElement extends BaseElement {
     const str = next ?? "";
     if (str === this._value) return;
     this._value = str;
+    if (this.stubEl && this.stubEl.value !== str) this.stubEl.value = str;
     this.handle?.setValue(str);
   }
 
@@ -41,6 +44,7 @@ export class UpMarkdownEditorElement extends BaseElement {
 
   set placeholder(next: string) {
     this._placeholder = next || "";
+    if (this.stubEl) this.stubEl.placeholder = this.placeholder;
   }
 
   get disabled(): boolean {
@@ -52,24 +56,66 @@ export class UpMarkdownEditorElement extends BaseElement {
   }
 
   override focus(): void {
-    this.handle?.focus();
+    if (this.handle) return this.handle.focus();
+    this.stubEl?.focus();
+    if (!this.mountRequested) this.tryMount();
   }
 
   attributeChangedCallback(name: string): void {
-    if (name === "disabled") this.handle?.setDisabled(this.disabled);
+    if (name !== "disabled") return;
+    if (this.stubEl) this.stubEl.disabled = this.disabled;
+    this.handle?.setDisabled(this.disabled);
   }
 
   connectedCallback(): void {
-    this.tryMount();
+    if (this.hasAttribute("lazy") && !this.handle) this.ensureStub();
+    else this.tryMount();
+  }
+
+  private ensureStub(): void {
+    if (this.stubEl || this.handle) return;
+    const ta = document.createElement("textarea");
+    ta.className = "cm-stub";
+    ta.placeholder = this.placeholder;
+    ta.value = this._value;
+    ta.disabled = this.disabled;
+    const upgrade = () => {
+      if (!this.handle && !this.mountRequested) this.tryMount();
+    };
+    ta.addEventListener("focus", upgrade);
+    ta.addEventListener("pointerdown", upgrade);
+    ta.addEventListener("input", () => {
+      this._value = ta.value;
+      this.dispatchEvent(new CustomEvent<string>("value-change", { detail: ta.value, bubbles: true }));
+      upgrade();
+    });
+    ta.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        this.dispatchEvent(new CustomEvent("editor-submit", { bubbles: true }));
+      }
+    });
+    this.stubEl = ta;
+    this.appendChild(ta);
   }
 
   private tryMount(): void {
+    this.mountRequested = true;
     const seq = ++this.mountSeq;
     void import("./markdown-editor").then(({ mountMarkdownEditor }) => {
       if (seq !== this.mountSeq || !this.isConnected || !this._mediaResolver) return;
+      const stub = this.stubEl;
+      const hadFocus = Boolean(stub && document.activeElement === stub);
+      const len = this._value.length;
+      const initialSelection =
+        hadFocus && stub ? { anchor: Math.min(stub.selectionStart ?? len, len), head: Math.min(stub.selectionEnd ?? len, len) } : undefined;
+      stub?.remove();
+      this.stubEl = null;
+
       this.handle?.destroy();
       this.handle = mountMarkdownEditor(this, {
         initialValue: this._value,
+        initialSelection,
         placeholderText: this.placeholder,
         disabled: this.disabled,
         searchItems: (q) => this.searchItems(q),
@@ -79,15 +125,17 @@ export class UpMarkdownEditorElement extends BaseElement {
           this._value = next;
           this.dispatchEvent(new CustomEvent<string>("value-change", { detail: next, bubbles: true }));
         },
-        onSubmit: () => {
-          this.dispatchEvent(new CustomEvent("editor-submit", { bubbles: true }));
-        },
+        onSubmit: () => this.dispatchEvent(new CustomEvent("editor-submit", { bubbles: true })),
       });
+      if (hadFocus) this.handle.focus();
     });
   }
 
   disconnectedCallback(): void {
     this.mountSeq += 1;
+    this.mountRequested = false;
+    this.stubEl?.remove();
+    this.stubEl = null;
     this.handle?.destroy();
     this.handle = null;
   }

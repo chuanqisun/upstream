@@ -3,6 +3,7 @@ import { BehaviorSubject, firstValueFrom } from "rxjs";
 import { describe, expect, it } from "vitest";
 import { component } from "./component";
 import { activeManagedShadowCount, connectManagedShadow, disconnectManagedShadow, onShadowRootConnect } from "./element";
+import { handleRovingKeyDown } from "./roving";
 import { createAsyncTask, derive, slice } from "./state";
 
 describe("ui-kit reactive state primitives", () => {
@@ -117,5 +118,48 @@ describe("ui-kit reactive state primitives", () => {
     expect(unbinds).toBe(2);
 
     unhook();
+  });
+
+  it("handleRovingKeyDown wraps Left/Right, clamps Home/End, and updates tabindex", () => {
+    const makeBtn = (id: string, tabIndex: number) => {
+      let focused = false;
+      const btn = {
+        id,
+        tabIndex,
+        focus: () => {
+          focused = true;
+        },
+        closest: () => btn,
+        get focused() {
+          return focused;
+        },
+      };
+      return btn;
+    };
+    const items = [makeBtn("a", 0), makeBtn("b", -1), makeBtn("c", -1)];
+    const container = { querySelectorAll: () => items } as unknown as HTMLElement;
+
+    const fire = (key: string, fromIdx: number) => {
+      let prevented = false;
+      const moved: string[] = [];
+      const ev = {
+        key,
+        currentTarget: container,
+        target: items[fromIdx],
+        preventDefault: () => {
+          prevented = true;
+        },
+      } as unknown as KeyboardEvent;
+      const target = handleRovingKeyDown(ev, "button", { syncTabIndex: true, onMove: (t) => moved.push((t as unknown as { id: string }).id) });
+      return { prevented, targetId: (target as unknown as { id: string } | null)?.id ?? null, moved };
+    };
+
+    expect(fire("ArrowRight", 0)).toEqual({ prevented: true, targetId: "b", moved: ["b"] });
+    expect(items.map((i) => i.tabIndex)).toEqual([-1, 0, -1]);
+    expect(fire("ArrowLeft", 0)).toEqual({ prevented: true, targetId: "c", moved: ["c"] });
+    expect(items.map((i) => i.tabIndex)).toEqual([-1, -1, 0]);
+    expect(fire("Home", 2)).toEqual({ prevented: true, targetId: "a", moved: ["a"] });
+    expect(fire("End", 0)).toEqual({ prevented: true, targetId: "c", moved: ["c"] });
+    expect(fire("ArrowDown", 0)).toEqual({ prevented: false, targetId: null, moved: [] });
   });
 });

@@ -154,7 +154,7 @@
 
     & up-markdown-editor {
       --cm-min-h: 72px;
-      --cm-max-h: 260px;
+      --cm-max-h: none;
     }
 
     & .ct-composer-foot {

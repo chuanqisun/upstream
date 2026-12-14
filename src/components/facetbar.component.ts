@@ -2,7 +2,7 @@ import { html, nothing } from "lit";
 import { map, type Observable } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import type { ProjectFieldRecord, ProjectViewRecord } from "../domain/item";
-import { boldStable, component, icon, observe, slice } from "../ui-kit";
+import { boldStable, component, handleRovingKeyDown, icon, observe, slice } from "../ui-kit";
 import "./facetbar.component.css";
 import { optionColorCss } from "./project-field";
 
@@ -38,32 +38,16 @@ function onViewsWheel(e: WheelEvent): void {
 }
 
 export const FacetbarComponent = component((props: FacetbarProps) => {
-  function onViewsKeyDown(e: KeyboardEvent): void {
-    const key = e.key;
-    if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
-    const container = e.currentTarget as HTMLElement;
-    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    if (tabs.length <= 1) return;
-    const current = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[role="tab"]');
-    const idx = current ? tabs.indexOf(current) : -1;
-    if (idx < 0) return;
-
-    e.preventDefault();
-    let nextIdx = idx;
-    if (key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
-    else if (key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
-    else if (key === "Home") nextIdx = 0;
-    else if (key === "End") nextIdx = tabs.length - 1;
-
-    const target = tabs[nextIdx];
-    const viewId = target?.dataset.viewId;
-    if (!target || !viewId || nextIdx === idx) return;
-
-    props.onSelectView(viewId);
-    playSfx("nav");
-    target.focus();
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
+  const onViewsKeyDown = (e: KeyboardEvent) => {
+    handleRovingKeyDown<HTMLButtonElement>(e, '[role="tab"]', {
+      scrollIntoView: true,
+      onMove: (target) => {
+        if (!target.dataset.viewId) return;
+        props.onSelectView(target.dataset.viewId);
+        playSfx("nav");
+      },
+    });
+  };
 
   const tabsView$ = props.views$.pipe(
     map((views) => {

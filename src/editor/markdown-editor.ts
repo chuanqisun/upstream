@@ -12,6 +12,7 @@ import { createMediaWidgetsExtension } from "./media-widgets";
 
 export interface MarkdownEditorOptions {
   initialValue: string;
+  initialSelection?: { anchor: number; head: number };
   placeholderText?: string;
   disabled?: boolean;
   searchItems: (query: string) => Promise<KnowledgeItem[]>;
@@ -53,6 +54,7 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
     root,
     state: EditorState.create({
       doc: opts.initialValue,
+      selection: opts.initialSelection,
       extensions: [
         history(),
         Prec.highest(

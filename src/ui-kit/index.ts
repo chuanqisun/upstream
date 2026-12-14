@@ -15,4 +15,5 @@ export {
   type PillSpec,
 } from "./primitives";
 export { createAsyncTask, derive, slice, type AsyncTask, type AsyncTaskState } from "./state";
+export { handleRovingKeyDown, syncRovingTabIndex } from "./roving";
 export { UpSplitPaneElement, type ResizeEventDetail } from "./up-split-pane";

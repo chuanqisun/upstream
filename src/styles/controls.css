@@ -427,3 +427,40 @@
     }
   }
 }
+
+up-markdown-editor {
+  display: block;
+  min-height: var(--cm-min-h, 148px);
+
+  &[disabled] {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  & .cm-stub {
+    display: block;
+    width: 100%;
+    field-sizing: content;
+    min-height: var(--cm-min-h, 148px);
+    max-height: var(--cm-max-h, 360px);
+    padding: 8px 10px;
+    border: 1px solid var(--borderColor-default);
+    border-radius: var(--radius-md);
+    background: var(--bgColor-inset);
+    color: var(--fgColor-default);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    resize: none;
+    outline: none;
+
+    &::placeholder {
+      color: var(--fgColor-subtle);
+    }
+
+    &:focus {
+      border-color: var(--fgColor-accent);
+      outline: 1px solid var(--fgColor-accent);
+    }
+  }
+}

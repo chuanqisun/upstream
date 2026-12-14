@@ -19,7 +19,7 @@ import { CommentThreadComponent } from "./comment-thread.component";
 import { ConflictPanelComponent } from "./conflict-panel.component";
 import "./detail-reader.component.css";
 import { renderMarkdownBlocks } from "./markdown-view";
-import { itemStateMeta, renderFieldValue, renderItemRefButton, renderLabelPill } from "./project-field";
+import { formatFullTimestamp, itemStateMeta, renderFieldValue, renderItemRefButton, renderLabelPill } from "./project-field";
 
 function resolveItemViewNumber(
   item: KnowledgeItem,
@@ -65,12 +65,6 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   `;
 }
 
-function formatUpdatedTime(iso: string): string {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return "";
-  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
 const EMPTY_DRAFT_TITLES: ReadonlyMap<string, string> = new Map();
 
 export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
@@ -84,7 +78,7 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
     const githubHref = item.fullDatabaseId ? buildProjectItemUrl(projectUrl, item.fullDatabaseId, viewNum) : item.url || projectUrl;
     const stateMeta = itemStateMeta(item);
     const updatedIso = getItemUpdatedAt(item);
-    const updatedLabel = formatUpdatedTime(updatedIso);
+    const updatedLabel = formatFullTimestamp(updatedIso);
 
     return html`
       <div class="d-head">

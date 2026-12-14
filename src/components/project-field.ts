@@ -5,6 +5,11 @@ import { renderTextWithLinks } from "./markdown-view";
 
 const OPTION_COLORS = new Set(["gray", "blue", "green", "yellow", "orange", "red", "pink", "purple"]);
 
+export function formatFullTimestamp(iso: string): string {
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? "" : new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function labelColorCss(colorHex: string | undefined): string {
   const clean = colorHex?.replace(/^#/, "").trim();
   return clean && /^[0-9a-f]{3,8}$/i.test(clean) ? `#${clean}` : "var(--fgColor-muted)";
