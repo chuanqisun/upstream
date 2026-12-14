@@ -152,36 +152,16 @@
     gap: 6px;
     margin-top: 2px;
 
-    & .ct-textarea {
-      width: 100%;
-      field-sizing: content;
-      min-height: 64px;
-      max-height: 260px;
-      padding: 8px 10px;
-      border: 1px solid var(--borderColor-default);
-      border-radius: var(--radius-md);
-      background: var(--bgColor-inset);
-      font-size: var(--text-body);
-      line-height: 1.5;
-      resize: vertical;
-      outline: none;
-
-      &:focus {
-        border-color: var(--fgColor-accent);
-        outline: 1px solid var(--fgColor-accent);
-      }
+    & up-markdown-editor {
+      --cm-min-h: 72px;
+      --cm-max-h: 260px;
     }
 
     & .ct-composer-foot {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: var(--s2);
-    }
-
-    & .ct-hint {
-      font-size: var(--text-xs);
-      color: var(--fgColor-subtle);
     }
   }
 }

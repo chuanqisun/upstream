@@ -54,7 +54,16 @@
         color: var(--fgColor-default);
       }
 
-      &[aria-pressed="true"] {
+      &:focus-visible {
+        outline: none;
+
+        & .tab-inner {
+          outline: 2px solid var(--fgColor-accent);
+          outline-offset: -1px;
+        }
+      }
+
+      &[aria-selected="true"] {
         color: var(--fgColor-default);
         font-weight: 600;
 

@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { KnowledgeItem } from "../domain/item";
@@ -13,15 +13,17 @@ import { createMediaWidgetsExtension } from "./media-widgets";
 export interface MarkdownEditorOptions {
   initialValue: string;
   placeholderText?: string;
+  disabled?: boolean;
   searchItems: (query: string) => Promise<KnowledgeItem[]>;
   mediaResolver: MediaUrlResolver;
   onAttachImage: (file: File) => Promise<string | null>;
   onChange: (value: string) => void;
+  onSubmit?: () => void;
 }
 
 export interface MarkdownEditorHandle {
   setValue(next: string): void;
-  insertSnippet(snippet: string): void;
+  setDisabled(disabled: boolean): void;
   focus(): void;
   destroy(): void;
 }
@@ -43,6 +45,9 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
   // when slotted inside <up-split-pane>, breaking root.activeElement and DOM selection sync after dispatch).
   const rootNode = container.getRootNode();
   const root = rootNode instanceof Document || rootNode instanceof ShadowRoot ? rootNode : document;
+  const editableComp = new Compartment();
+  const editableExt = (disabled: boolean) => [EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)];
+
   const view = new EditorView({
     parent: container,
     root,
@@ -50,7 +55,20 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
       doc: opts.initialValue,
       extensions: [
         history(),
+        Prec.highest(
+          keymap.of([
+            {
+              key: "Mod-Enter",
+              run: () => {
+                if (!opts.onSubmit) return false;
+                opts.onSubmit();
+                return true;
+              },
+            },
+          ]),
+        ),
         keymap.of([...defaultKeymap, ...historyKeymap]),
+        editableComp.of(editableExt(Boolean(opts.disabled))),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(primerHighlight),
         EditorView.lineWrapping,
@@ -69,10 +87,8 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
       const current = view.state.doc.toString();
       if (current !== next) view.dispatch({ changes: { from: 0, to: current.length, insert: next } });
     },
-    insertSnippet(snippet: string) {
-      const pos = view.state.selection.main.head;
-      view.dispatch({ changes: { from: pos, to: pos, insert: snippet }, selection: { anchor: pos + snippet.length } });
-      view.focus();
+    setDisabled(disabled: boolean) {
+      view.dispatch({ effects: editableComp.reconfigure(editableExt(disabled)) });
     },
     focus() {
       view.focus();

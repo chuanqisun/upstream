@@ -1,12 +1,22 @@
+up-markdown-editor {
+  display: block;
+  min-height: var(--cm-min-h, 148px);
+
+  &[disabled] {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+}
+
 .cm-editor {
   background: var(--bgColor-inset);
   color: var(--fgColor-default);
   border: 1px solid var(--borderColor-default);
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-radius: var(--radius-md);
   font-family: var(--fontStack-monospace);
   font-size: var(--text-sm);
   line-height: 1.55;
-  min-height: 148px;
+  min-height: var(--cm-min-h, 148px);
   display: flex;
   flex-direction: column;
 
@@ -18,14 +28,14 @@
   & .cm-scroller {
     font-family: var(--fontStack-monospace);
     flex: 1 1 auto;
-    min-height: 148px;
-    max-height: 360px;
+    min-height: var(--cm-min-h, 148px);
+    max-height: var(--cm-max-h, 360px);
     overflow-y: auto;
     cursor: text;
   }
 
   & .cm-content {
-    min-height: 148px;
+    min-height: var(--cm-min-h, 148px);
     padding: 8px 10px;
     caret-color: var(--fgColor-default);
   }

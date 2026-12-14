@@ -5,7 +5,6 @@ import { BehaviorSubject, debounceTime, distinctUntilChanged, from, map, Observa
 import { playSfx } from "../audio/sfx";
 import { orderProjectFields, type FieldValue, type ItemDraft, type ProjectFieldRecord } from "../domain/item";
 import "../editor/markdown-editor.element";
-import type { UpMarkdownEditorElement } from "../editor/markdown-editor.element";
 import type { UiStore } from "../state/ui-store";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, observe, renderFlash, renderPillPicker, slice, withEffect } from "../ui-kit";
@@ -14,8 +13,6 @@ import { labelColorCss, renderFieldControl, renderItemRefButton } from "./projec
 
 export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
   const newLabelText$ = new BehaviorSubject<string>("");
-  let editorEl: UpMarkdownEditorElement | null = null;
-  let fileInputEl: HTMLInputElement | null = null;
   let titleInputEl: HTMLInputElement | null = null;
 
   const patchDraft = (patch: Partial<ItemDraft>) => ui.updateDraft((prev) => ({ ...prev, ...patch }));
@@ -150,36 +147,15 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
         />
       </div>
 
-      <div class="cm-editor-wrap">
-        <div class="cm-bar">
-          <span>Markdown · <code>#</code> link · paste image</span>
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            ${ref((el) => {
-              fileInputEl = (el as HTMLInputElement) || null;
-            })}
-            @change=${(e: Event) => {
-              const file = (e.currentTarget as HTMLInputElement).files?.[0];
-              if (file) void ws.attachImage(file).then((asset) => editorEl?.insertSnippet(`\n![screenshot](opfs://${asset.filename})\n`));
-              (e.currentTarget as HTMLInputElement).value = "";
-            }}
-          />
-          <button type="button" class="btn btn-invisible btn-sm" @click=${() => fileInputEl?.click()}>Attach image</button>
-        </div>
-        <up-markdown-editor
-          placeholder="Description..."
-          .value=${observe(draftBody$)}
-          .searchItems=${ws.searchFts}
-          .mediaResolver=${ws.mediaResolver}
-          .onAttachImage=${async (file: File) => (await ws.attachImage(file)).filename}
-          ${ref((el) => {
-            editorEl = (el as UpMarkdownEditorElement) || null;
-          })}
-          @value-change=${(e: CustomEvent<string>) => patchDraft({ body: e.detail })}
-        ></up-markdown-editor>
-      </div>
+      <up-markdown-editor
+        placeholder="Description..."
+        .value=${observe(draftBody$)}
+        .searchItems=${ws.searchFts}
+        .mediaResolver=${ws.mediaResolver}
+        .onAttachImage=${async (file: File) => (await ws.attachImage(file)).filename}
+        @value-change=${(e: CustomEvent<string>) => patchDraft({ body: e.detail })}
+        @editor-submit=${() => void ui.commitForm()}
+      ></up-markdown-editor>
 
       <div class="form-field">
         <label>Labels</label>

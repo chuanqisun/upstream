@@ -4,10 +4,12 @@ import type { MediaUrlResolver } from "../media/resolver";
 import type { MarkdownEditorHandle } from "./markdown-editor";
 
 export class UpMarkdownEditorElement extends BaseElement {
+  static observedAttributes = ["disabled"];
+
   private handle: MarkdownEditorHandle | null = null;
   private mountSeq = 0;
   private _value = "";
-  private _placeholder = "Description...";
+  private _placeholder = "";
   private _mediaResolver: MediaUrlResolver | null = null;
 
   searchItems: (query: string) => Promise<KnowledgeItem[]> = async () => [];
@@ -34,19 +36,27 @@ export class UpMarkdownEditorElement extends BaseElement {
   }
 
   get placeholder(): string {
-    return this._placeholder;
+    return this._placeholder || this.getAttribute("placeholder") || "Description...";
   }
 
   set placeholder(next: string) {
-    this._placeholder = next || "Description...";
+    this._placeholder = next || "";
   }
 
-  insertSnippet(snippet: string): void {
-    this.handle?.insertSnippet(snippet);
+  get disabled(): boolean {
+    return this.hasAttribute("disabled");
+  }
+
+  set disabled(val: boolean) {
+    this.toggleAttribute("disabled", Boolean(val));
   }
 
   override focus(): void {
     this.handle?.focus();
+  }
+
+  attributeChangedCallback(name: string): void {
+    if (name === "disabled") this.handle?.setDisabled(this.disabled);
   }
 
   connectedCallback(): void {
@@ -60,13 +70,17 @@ export class UpMarkdownEditorElement extends BaseElement {
       this.handle?.destroy();
       this.handle = mountMarkdownEditor(this, {
         initialValue: this._value,
-        placeholderText: this._placeholder,
+        placeholderText: this.placeholder,
+        disabled: this.disabled,
         searchItems: (q) => this.searchItems(q),
         mediaResolver: this._mediaResolver,
         onAttachImage: (file) => this.onAttachImage(file),
         onChange: (next) => {
           this._value = next;
           this.dispatchEvent(new CustomEvent<string>("value-change", { detail: next, bubbles: true }));
+        },
+        onSubmit: () => {
+          this.dispatchEvent(new CustomEvent("editor-submit", { bubbles: true }));
         },
       });
     });

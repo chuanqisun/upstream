@@ -1,7 +1,8 @@
 import { html, nothing } from "lit";
-import { BehaviorSubject, distinctUntilChanged, Observable } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, map, Observable } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import { MAX_COMMENT_BODY_LENGTH, type CommentRecord, type KnowledgeItem } from "../domain/item";
+import "../editor/markdown-editor.element";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, icon, observe, slice, withEffect } from "../ui-kit";
 import "./comment-thread.component.css";
@@ -99,22 +100,15 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
     }
   }
 
-  async function handlePaste(e: ClipboardEvent): Promise<void> {
-    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
-    if (!file) return;
-    e.preventDefault();
-    const ta = e.currentTarget as HTMLTextAreaElement;
-    const start = ta.selectionStart ?? composerText$.value.length;
-    const end = ta.selectionEnd ?? start;
+  async function handleAttachImage(file: File): Promise<string | null> {
     try {
       const asset = await props.ws.attachImage(file);
-      const snippet = `![image](opfs://${asset.filename})`;
-      const cur = composerText$.value;
-      composerText$.next(`${cur.slice(0, start)}${snippet}${cur.slice(end)}`);
       composerErr$.next("");
+      return asset.filename;
     } catch (err) {
       composerErr$.next(err instanceof Error ? err.message : "Failed to attach image.");
       playSfx("error");
+      return null;
     }
   }
 
@@ -239,48 +233,49 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
     `;
   });
 
-  const composerMeta$ = slice(
-    props.item$,
-    (it) => (it ? { localId: it.localId, isLocked: it.isLocked } : null),
-    (a, b) => a?.localId === b?.localId && a?.isLocked === b?.isLocked,
-  );
+  const composerState$ = slice(props.item$, (it) => (!it ? "none" : it.isLocked ? "locked" : "open"));
 
-  const composerView$ = derive([composerMeta$, sending$], (item, sending) => {
-    if (!item) return nothing;
-    if (item.isLocked) {
-      return html`<div class="ct-locked">Conversation is locked on GitHub.</div>`;
-    }
-    return html`
-      <div class="ct-composer">
-        <textarea
-          class="ct-textarea"
-          rows="2"
-          placeholder="Write a comment… (Ctrl+Enter to send)"
-          .value=${observe(composerText$)}
-          ?disabled=${sending}
-          @input=${(e: InputEvent) => {
-            composerText$.next((e.currentTarget as HTMLTextAreaElement).value);
-            if (composerErr$.value) composerErr$.next("");
-          }}
-          @paste=${(e: ClipboardEvent) => void handlePaste(e)}
-          @keydown=${(e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              e.stopPropagation();
-              void submitReply(item.localId);
-            }
-          }}
-        ></textarea>
-        ${observe(slice(composerErr$, (e) => (e ? html`<div class="ct-err">${e}</div>` : nothing)))}
-        <div class="ct-composer-foot">
-          <span class="ct-hint">Markdown · paste image</span>
-          <button type="button" class="btn btn-primary btn-sm" data-sfx="none" ?disabled=${sending} @click=${() => void submitReply(item.localId)}>
-            ${sending ? "Sending…" : "Comment"}
-          </button>
+  const composerView$ = composerState$.pipe(
+    map((state) => {
+      if (state === "none") return nothing;
+      if (state === "locked") {
+        return html`<div class="ct-locked">Conversation is locked on GitHub.</div>`;
+      }
+      return html`
+        <div class="ct-composer">
+          <up-markdown-editor
+            placeholder="Write a comment..."
+            ?disabled=${observe(sending$)}
+            .value=${observe(composerText$)}
+            .searchItems=${props.ws.searchFts}
+            .mediaResolver=${props.ws.mediaResolver}
+            .onAttachImage=${handleAttachImage}
+            @value-change=${(e: CustomEvent<string>) => {
+              composerText$.next(e.detail);
+              if (composerErr$.value) composerErr$.next("");
+            }}
+            @editor-submit=${() => {
+              if (activeLocalId) void submitReply(activeLocalId);
+            }}
+          ></up-markdown-editor>
+          ${observe(slice(composerErr$, (e) => (e ? html`<div class="ct-err">${e}</div>` : nothing)))}
+          <div class="ct-composer-foot">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-sfx="none"
+              ?disabled=${observe(sending$)}
+              @click=${() => {
+                if (activeLocalId) void submitReply(activeLocalId);
+              }}
+            >
+              ${observe(sending$.pipe(map((s) => (s ? "Sending…" : "Comment"))))}
+            </button>
+          </div>
         </div>
-      </div>
-    `;
-  });
+      `;
+    }),
+  );
 
   const effect$ = new Observable<void>(() => {
     const idSub = itemLocalId$.subscribe((id) => {

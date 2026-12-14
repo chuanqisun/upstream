@@ -245,7 +245,7 @@ export function createUiStore(workspace: WorkspaceStore) {
         return;
       }
       const pane = detailPane$.value;
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && (pane.mode === "create" || pane.mode === "edit")) {
+      if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key === "Enter" && (pane.mode === "create" || pane.mode === "edit")) {
         e.preventDefault();
         void commitForm();
         return;

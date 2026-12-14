@@ -4,6 +4,7 @@ import {
   buildProjectItemUrl,
   formatFieldValue,
   formatItemNum,
+  getItemUpdatedAt,
   orderProjectFields,
   type KnowledgeItem,
   type LabelRecord,
@@ -64,6 +65,12 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   `;
 }
 
+function formatUpdatedTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "";
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 const EMPTY_DRAFT_TITLES: ReadonlyMap<string, string> = new Map();
 
 export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
@@ -76,12 +83,16 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
     const isSyncedRemote = Boolean(item.fullDatabaseId || item.url);
     const githubHref = item.fullDatabaseId ? buildProjectItemUrl(projectUrl, item.fullDatabaseId, viewNum) : item.url || projectUrl;
     const stateMeta = itemStateMeta(item);
+    const updatedIso = getItemUpdatedAt(item);
+    const updatedLabel = formatUpdatedTime(updatedIso);
 
     return html`
       <div class="d-head">
         <div class="d-head-left">
           <span class="state-pill" data-state=${stateMeta.kind}>${icon(stateMeta.iconName, 14)}<span>${stateMeta.label}</span></span>
           <span class="issue-num tabular">${formatItemNum(item, "local")}</span>
+          ${updatedLabel ? html`<time class="updated-at tabular" datetime=${updatedIso} title=${updatedIso}>Updated ${updatedLabel}</time>` : nothing}
+          ${item.isArchived ? html`<span class="sync-tag">Archived</span>` : nothing}
           ${item.syncStatus !== "synced" ? html`<span class="sync-tag">${item.syncStatus}</span>` : nothing}
         </div>
         <div class="d-head-right">

@@ -177,6 +177,7 @@ export function createMediaWidgetsExtension(resolver: MediaUrlResolver, onAttach
 
   const pasteAndDrop = EditorView.domEventHandlers({
     paste(event, view) {
+      if (view.state.readOnly) return false;
       const items = [...(event.clipboardData?.items ?? [])];
       const imageItem = items.find((i) => i.type.startsWith("image/"));
       if (!imageItem) return false;
@@ -187,6 +188,7 @@ export function createMediaWidgetsExtension(resolver: MediaUrlResolver, onAttach
       return true;
     },
     drop(event, view) {
+      if (view.state.readOnly) return false;
       const files = [...(event.dataTransfer?.files ?? [])];
       const imageFile = files.find((f) => f.type.startsWith("image/"));
       if (!imageFile) return false;

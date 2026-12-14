@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
 import { map, type Observable } from "rxjs";
+import { playSfx } from "../audio/sfx";
 import type { ProjectFieldRecord, ProjectViewRecord } from "../domain/item";
 import { boldStable, component, icon, observe, slice } from "../ui-kit";
 import "./facetbar.component.css";
@@ -37,17 +38,51 @@ function onViewsWheel(e: WheelEvent): void {
 }
 
 export const FacetbarComponent = component((props: FacetbarProps) => {
+  function onViewsKeyDown(e: KeyboardEvent): void {
+    const key = e.key;
+    if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+    const container = e.currentTarget as HTMLElement;
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    if (tabs.length <= 1) return;
+    const current = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[role="tab"]');
+    const idx = current ? tabs.indexOf(current) : -1;
+    if (idx < 0) return;
+
+    e.preventDefault();
+    let nextIdx = idx;
+    if (key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (key === "Home") nextIdx = 0;
+    else if (key === "End") nextIdx = tabs.length - 1;
+
+    const target = tabs[nextIdx];
+    const viewId = target?.dataset.viewId;
+    if (!target || !viewId || nextIdx === idx) return;
+
+    props.onSelectView(viewId);
+    playSfx("nav");
+    target.focus();
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   const tabsView$ = props.views$.pipe(
     map((views) => {
       const tabs = [
         { id: "ALL", label: "All", isBoard: false },
         ...views.map((v) => ({ id: v.id, label: v.name.trim() || `View ${v.number}`, isBoard: v.layout === "BOARD_LAYOUT" })),
       ];
-      return tabs.map(
-        (t) => html`
+      const ids = new Set(tabs.map((t) => t.id));
+      const effectiveActive$ = slice(props.activeViewId$, (active) => (ids.has(active) ? active : "ALL"));
+
+      return tabs.map((t) => {
+        const isSelected$ = slice(effectiveActive$, (active) => active === t.id);
+        return html`
           <button
             type="button"
-            aria-pressed=${observe(slice(props.activeViewId$, (active) => String(active === t.id)))}
+            role="tab"
+            data-view-id=${t.id}
+            aria-selected=${observe(isSelected$.pipe(map(String)))}
+            tabindex=${observe(isSelected$.pipe(map((sel) => (sel ? "0" : "-1"))))}
             @click=${() => props.onSelectView(t.id)}
           >
             <span class="tab-inner">
@@ -55,8 +90,8 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
               <span class="counter">${observe(slice(props.viewCounts$, (counts) => counts[t.id] ?? 0))}</span>
             </span>
           </button>
-        `,
-      );
+        `;
+      });
     }),
   );
 
@@ -121,7 +156,7 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
 
   return html`
     <nav class="facetbar-component" aria-label="Views">
-      <div class="views" @wheel=${onViewsWheel}>${observe(tabsView$)}</div>
+      <div class="views" role="tablist" aria-label="Views" @wheel=${onViewsWheel} @keydown=${onViewsKeyDown}>${observe(tabsView$)}</div>
       <div class="facet-right">${observe(primaryFilterView$)}</div>
     </nav>
   `;
