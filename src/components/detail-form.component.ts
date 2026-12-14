@@ -4,11 +4,11 @@ import { repeat } from "lit/directives/repeat.js";
 import { BehaviorSubject, debounceTime, distinctUntilChanged, from, map, Observable, switchMap } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import { orderProjectFields, type FieldValue, type ItemDraft, type ProjectFieldRecord } from "../domain/item";
-import "../editor/markdown-editor.element";
 import type { UiStore } from "../state/ui-store";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, observe, renderFlash, renderPillPicker, slice, withEffect } from "../ui-kit";
 import "./detail-form.component.css";
+import { MarkdownFieldComponent } from "./markdown-field.component";
 import { labelColorCss, renderFieldControl, renderItemRefButton } from "./project-field";
 
 export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
@@ -147,15 +147,15 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
         />
       </div>
 
-      <up-markdown-editor
-        placeholder="Description..."
-        .value=${observe(draftBody$)}
-        .searchItems=${ws.searchFts}
-        .mediaResolver=${ws.mediaResolver}
-        .onAttachImage=${async (file: File) => (await ws.attachImage(file)).filename}
-        @value-change=${(e: CustomEvent<string>) => patchDraft({ body: e.detail })}
-        @editor-submit=${() => void ui.commitForm()}
-      ></up-markdown-editor>
+      ${MarkdownFieldComponent({
+        ws,
+        value$: draftBody$,
+        placeholder: "Description...",
+        resetMode$: sessionStart$,
+        onChange: (body) => patchDraft({ body }),
+        onAttachImage: async (file) => (await ws.attachImage(file)).filename,
+        onSubmit: () => void ui.commitForm(),
+      })}
 
       <div class="form-field">
         <label>Labels</label>

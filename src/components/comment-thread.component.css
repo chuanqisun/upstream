@@ -152,7 +152,7 @@
     gap: 6px;
     margin-top: 2px;
 
-    & up-markdown-editor {
+    & .markdown-field-component {
       --cm-min-h: 72px;
       --cm-max-h: none;
     }

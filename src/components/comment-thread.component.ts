@@ -1,11 +1,11 @@
 import { html, nothing } from "lit";
-import { BehaviorSubject, distinctUntilChanged, map, Observable } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, map, Observable, Subject } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import { MAX_COMMENT_BODY_LENGTH, type CommentRecord, type KnowledgeItem } from "../domain/item";
-import "../editor/markdown-editor.element";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, icon, observe, slice, withEffect } from "../ui-kit";
 import "./comment-thread.component.css";
+import { MarkdownFieldComponent } from "./markdown-field.component";
 import { renderMarkdownBlocks, type MarkdownRenderHandlers } from "./markdown-view";
 
 export interface CommentThreadProps {
@@ -40,6 +40,7 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
   const composerText$ = new BehaviorSubject<string>("");
   const composerErr$ = new BehaviorSubject<string>("");
   const sending$ = new BehaviorSubject<boolean>(false);
+  const resetComposerMode$ = new Subject<void>();
 
   let activeLocalId: string | null = null;
   let fetchSeq = 0;
@@ -90,7 +91,10 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
     composerErr$.next("");
     try {
       await props.ws.createComment(itemLocalId, body);
-      if (activeLocalId === itemLocalId) composerText$.next("");
+      if (activeLocalId === itemLocalId) {
+        composerText$.next("");
+        resetComposerMode$.next();
+      }
       playSfx("save");
     } catch (err) {
       composerErr$.next(err instanceof Error ? err.message : String(err));
@@ -243,22 +247,24 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
       }
       return html`
         <div class="ct-composer">
-          <up-markdown-editor
-            lazy
-            placeholder="Write a comment..."
-            ?disabled=${observe(sending$)}
-            .value=${observe(composerText$)}
-            .searchItems=${props.ws.searchFts}
-            .mediaResolver=${props.ws.mediaResolver}
-            .onAttachImage=${handleAttachImage}
-            @value-change=${(e: CustomEvent<string>) => {
-              composerText$.next(e.detail);
+          ${MarkdownFieldComponent({
+            ws: props.ws,
+            value$: composerText$,
+            placeholder: "Write a comment...",
+            lazy: true,
+            disabled$: sending$,
+            resetMode$: resetComposerMode$,
+            onChange: (next) => {
+              composerText$.next(next);
               if (composerErr$.value) composerErr$.next("");
-            }}
-            @editor-submit=${() => {
+            },
+            onAttachImage: handleAttachImage,
+            onSubmit: () => {
               if (activeLocalId) void submitReply(activeLocalId);
-            }}
-          ></up-markdown-editor>
+            },
+            onJumpIssueNumber: props.onJumpIssueNumber,
+            onJumpLocalId: props.onJumpLocalId,
+          })}
           ${observe(slice(composerErr$, (e) => (e ? html`<div class="ct-err">${e}</div>` : nothing)))}
           <div class="ct-composer-foot">
             <button
@@ -286,6 +292,7 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
       fetchState$.next(IDLE_FETCH);
       composerText$.next("");
       composerErr$.next("");
+      resetComposerMode$.next();
     });
 
     const fetchSub = props.item$
