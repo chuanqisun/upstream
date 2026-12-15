@@ -18,6 +18,10 @@ export function initPwa(): () => void {
   const ac = new AbortController();
   defineUpdateElement();
   const stopTheme = observeThemeColor(ac.signal);
+  if (typeof document !== "undefined") {
+    // No-op passive touchstart opts the document into iOS WebKit's native CSS :active states without blocking scroll.
+    document.addEventListener("touchstart", () => {}, { passive: true, signal: ac.signal });
+  }
 
   if ("serviceWorker" in navigator) {
     if (import.meta.env.DEV) {

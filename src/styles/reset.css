@@ -24,6 +24,12 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* Disable double-tap zoom (kills 350ms tap delay) and iOS's delayed gray tap overlay across DOM & Shadow DOM */
+html {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 html,
 body {
   overscroll-behavior: none;
@@ -38,9 +44,20 @@ select {
   background: transparent;
 }
 
+/* Repeat touch-action on clickable controls for WebKit fast-tap; suppress long-press selection/callout on chrome without affecting prose or table text */
+button,
+.btn,
+summary,
+.menu-item {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 a {
   color: var(--fgColor-accent);
   text-decoration: none;
+  touch-action: manipulation; /* WebKit fast-tap without blocking prose link selection/callout */
 
   &:hover {
     text-decoration: underline;
@@ -84,7 +101,6 @@ kbd {
 summary {
   color: var(--fgColor-muted);
   cursor: pointer;
-  user-select: none;
 
   &:hover {
     color: var(--fgColor-default);

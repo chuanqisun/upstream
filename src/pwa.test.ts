@@ -382,6 +382,22 @@ describe("PWA progressive enhancement module (src/pwa.ts)", () => {
     expect(env.observers.size).toBe(0);
   });
 
+  it("registers a passive touchstart listener for iOS :active states and cleans it up on dispose", () => {
+    stubBrowserEnv({ hasSw: false });
+    const spy = vi.spyOn(document, "addEventListener");
+    dispose = initPwa();
+
+    const call = spy.mock.calls.find(([type]) => type === "touchstart");
+    expect(call).toBeDefined();
+    const opts = call![2] as AddEventListenerOptions;
+    expect(opts.passive).toBe(true);
+    expect(opts.signal?.aborted).toBe(false);
+
+    dispose();
+    dispose = null;
+    expect(opts.signal?.aborted).toBe(true);
+  });
+
   it("unregisters stray service workers and skips registration in DEV mode", async () => {
     (import.meta.env as { DEV: boolean }).DEV = true;
     const unregister = vi.fn(async () => true);
@@ -530,10 +546,10 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
     const distHtml = readFileSync(resolve(DIST, "index.html"), "utf8");
     expect(distHtml).toContain('<link rel="manifest" href="/upstream/manifest.webmanifest">');
     expect(distHtml).toContain('<link rel="apple-touch-icon" href="/upstream/apple-touch-icon.png" />');
-    expect(distHtml).toContain('content="width=device-width, initial-scale=1.0, viewport-fit=cover"');
+    expect(distHtml).toContain('content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"');
     expect(distHtml).toContain(`<meta name="theme-color" content="${inset.dark}" media="(prefers-color-scheme: dark)">`);
     expect(distHtml).toContain(`<meta name="theme-color" content="${inset.light}" media="(prefers-color-scheme: light)">`);
-    expect(distHtml).not.toMatch(/<script>|user-scalable=no|maximum-scale|apple-mobile-web-app-status-bar-style|registerSW\.js/i);
+    expect(distHtml).not.toMatch(/<script>|user-scalable=no|apple-mobile-web-app-status-bar-style|registerSW\.js/i);
 
     // Native light-dark() emitted cleanly without LightningCSS fallback shims
     const indexCss = [...distHtml.matchAll(/href="\/upstream\/(assets\/[^"]+\.css)"/g)].map((m) => readFileSync(resolve(DIST, m[1]), "utf8")).join("\n");
