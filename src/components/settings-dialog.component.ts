@@ -794,7 +794,10 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
       <a slot="footer" class="btn" href="https://github.com/chuanqisun/upstream" target="_blank" rel="noopener">
         ${icon("mark-github", 14)}<span>GitHub</span>
       </a>
-      <a slot="footer" class="btn" href="?demo=true&item=66">Demo</a>
+      <div slot="footer" class="dlg-foot-group">
+        <a class="btn" href=${`${import.meta.env.BASE_URL}design-system.html`} target="_blank" rel="noopener">Design System</a>
+        <a class="btn" href="?demo=true&item=66">Demo</a>
+      </div>
     `,
     initEffect$,
   );

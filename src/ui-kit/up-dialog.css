@@ -13,12 +13,18 @@ dialog {
   overflow: hidden;
   font: inherit;
 
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
   &::backdrop {
     background: var(--overlay-backdrop-bgColor);
   }
 }
 
 .dlg-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,15 +74,17 @@ dialog {
 }
 
 .dlg-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: var(--s4);
   display: flex;
   flex-direction: column;
   gap: var(--s3);
   overflow-y: auto;
-  max-height: var(--up-dialog-body-max-h, 68dvh);
 }
 
 .dlg-foot {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -88,5 +96,11 @@ dialog {
 
   &[hidden] {
     display: none;
+  }
+
+  & ::slotted(.dlg-foot-group) {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
   }
 }

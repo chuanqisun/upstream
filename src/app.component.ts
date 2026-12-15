@@ -39,19 +39,7 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
       ]).then(([, body]) => body);
 
       return from(loadBody).pipe(
-        map(
-          (body) => html`
-            <up-dialog
-              data-dialog=${active}
-              heading=${DIALOG_TITLES[active]}
-              style=${active === "settings" ? "--up-dialog-body-max-h: 70dvh" : nothing}
-              open
-              @close=${() => ui.closeDialog()}
-            >
-              ${body}
-            </up-dialog>
-          `,
-        ),
+        map((body) => html` <up-dialog data-dialog=${active} heading=${DIALOG_TITLES[active]} open @close=${() => ui.closeDialog()}> ${body} </up-dialog> `),
       );
     }),
   );

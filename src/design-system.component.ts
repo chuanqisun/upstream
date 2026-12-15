@@ -289,7 +289,7 @@ const DesignSystemComponent = component(() => {
                 <div>Native top-layer <code>&lt;up-dialog&gt;</code> with <code>--overlay-backdrop-bgColor</code>.</div>
                 ${renderKvTable([
                   ["Width", html`<span class="mono">var(--up-dialog-width, 500px)</span>`],
-                  ["Max body", html`<span class="mono">var(--up-dialog-body-max-h, 68dvh)</span>`],
+                  ["Max height", html`<span class="mono">88dvh</span>`],
                 ])}
               </div>
               ${
