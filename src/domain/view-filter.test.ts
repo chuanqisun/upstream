@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fieldKey, type KnowledgeItemSummary, type ProjectFieldRecord, type ProjectViewRecord } from "./item";
-import { createDraftFromContext, findPrimarySelectField, getViewVisibleFields, matchesViewFilter, nextSortState, sortItems } from "./view-filter";
+import type { KnowledgeItemSummary, ProjectFieldRecord, ProjectViewRecord } from "./item";
+import {
+  createDraftFromContext,
+  fieldSortKey,
+  findPrimarySelectField,
+  formatSortParam,
+  getViewVisibleFields,
+  matchesViewFilter,
+  nextSortState,
+  parseSortParam,
+  sortItems,
+} from "./view-filter";
 
 const FIELDS: ProjectFieldRecord[] = [
   {
@@ -169,10 +179,22 @@ describe("Dynamic GitHub ProjectV2 View Filter Engine", () => {
     expect(sortItems(rows, { key: "updated", dir: "asc" }, FIELDS).map((i) => i.localId)).toEqual(["a", "c", "b"]);
 
     // SINGLE_SELECT sorts by GitHub option order (Todo < In Progress < Done), not alphabetically
-    expect(sortItems(rows, { key: fieldKey("F_STATUS"), dir: "asc" }, FIELDS).map((i) => i.localId)).toEqual(["b", "c", "a"]);
+    expect(sortItems(rows, { key: "status", dir: "asc" }, FIELDS).map((i) => i.localId)).toEqual(["b", "c", "a"]);
 
     // NUMBER sorts numerically (2 < 10) with missing values pinned to bottom
-    expect(sortItems(rows, { key: fieldKey("F_PRIORITY"), dir: "asc" }, FIELDS).map((i) => i.localId)).toEqual(["a", "b", "c"]);
-    expect(sortItems(rows, { key: fieldKey("F_PRIORITY"), dir: "desc" }, FIELDS).map((i) => i.localId)).toEqual(["b", "a", "c"]);
+    expect(sortItems(rows, { key: "priority", dir: "asc" }, FIELDS).map((i) => i.localId)).toEqual(["a", "b", "c"]);
+    expect(sortItems(rows, { key: "priority", dir: "desc" }, FIELDS).map((i) => i.localId)).toEqual(["b", "a", "c"]);
+
+    // Human-readable sort keys, fallback on non-ASCII/built-in collision, and URL param round-trip
+    expect(fieldSortKey({ id: "F_PUB", name: "Published on" })).toBe("published-on");
+    expect(fieldSortKey({ id: "F_NUM", name: "Num" })).toBe("F_NUM");
+    expect(fieldSortKey({ id: "F_EMOJI", name: "🔥" })).toBe("F_EMOJI");
+
+    expect(parseSortParam("published-on.desc")).toEqual({ key: "published-on", dir: "desc" });
+    expect(parseSortParam("updated.asc")).toEqual({ key: "updated", dir: "asc" });
+    expect(parseSortParam("invalid")).toBeNull();
+    expect(parseSortParam("status.up")).toBeNull();
+    expect(formatSortParam({ key: "published-on", dir: "desc" })).toBe("published-on.desc");
+    expect(formatSortParam(null)).toBeNull();
   });
 });

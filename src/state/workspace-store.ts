@@ -1,4 +1,4 @@
-import { BehaviorSubject, distinctUntilChanged, filter, from, of, shareReplay, startWith, switchMap, type Observable } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, filter, from, of, shareReplay, startWith, Subject, switchMap, type Observable } from "rxjs";
 import { createLocalComment, discardLocalComment, getCommentsForItem, retryFailedComment } from "../db/comments";
 import {
   createLocalItem,
@@ -25,7 +25,7 @@ import {
   searchItemsFts,
 } from "../db/queries";
 import { createWorkerSqliteDb } from "../db/worker-db";
-import type { CommentRecord, ItemDraft, ItemSnapshot, KnowledgeItemSummary, LabelRecord, ProjectFieldRecord } from "../domain/item";
+import type { CommentRecord, ItemDraft, ItemRef, ItemSnapshot, KnowledgeItem, KnowledgeItemSummary, LabelRecord, ProjectFieldRecord } from "../domain/item";
 import { createGitHubClient } from "../github/client";
 import { validateBootstrapPermissions } from "../github/mapper";
 import type { GitHubConfig, GitHubGateway } from "../github/types";
@@ -115,13 +115,25 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
     );
 
   const allItems$ = watch(["items", "item_links"], () => queryAllItems(db));
-  const itemsById$ = slice(allItems$, (items): ReadonlyMap<string, KnowledgeItemSummary> => new Map(items.map((it) => [it.localId, it])));
+  const itemsByRef$ = slice(allItems$, (items): ReadonlyMap<ItemRef, KnowledgeItemSummary> => {
+    const map = new Map<ItemRef, KnowledgeItemSummary>();
+    for (const it of items) {
+      map.set(`local:${it.localId}`, it);
+      if (it.issueNumber != null) map.set(`${it.issueNumber}`, it);
+    }
+    return map;
+  });
   const labels$ = watch(["labels"], () => getLabels(db));
   const labelMap$ = slice(labels$, (labels): ReadonlyMap<string, LabelRecord> => new Map(labels.map((l) => [l.name.toLowerCase(), l])));
   const fields$ = watch(["project_fields"], () => getProjectFields(db));
   const fieldMap$ = slice(fields$, (fields): ReadonlyMap<string, ProjectFieldRecord> => new Map(fields.map((f) => [f.id, f])));
   const views$ = watch(["project_views"], () => getProjectViews(db));
   const outboxJobs$ = watch(["outbox"], () => getOutboxJobs(db));
+  const workspaceChanged$ = new Subject<void>();
+
+  function resolveItemRef(ref: ItemRef): Promise<KnowledgeItem | null> {
+    return ref.startsWith("local:") ? getItemByLocalId(db, ref.slice(6)) : getItemByIssueNumber(db, Number(ref));
+  }
 
   const projectInfo$ = derive([watch(["sync_meta"], () => getAllSyncMeta(db)), config$], (meta, cfg) => ({
     title: meta.project_title || (cfg.projectNumber > 0 ? `#${cfg.projectNumber}` : ""),
@@ -147,10 +159,12 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
     config$: config$.asObservable(),
     isConfigured$,
     syncStatus$: syncEngine.status$,
+    workspaceChanged$: workspaceChanged$.asObservable(),
     lockState$: db.lockState$,
     schemaError$: db.schemaError$,
     storageBackend$: db.storageBackend$,
     allItems$,
+    itemsByRef$,
     labels$,
     labelMap$,
     fields$,
@@ -161,12 +175,12 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
     outboxJobs$,
     getConfig: () => config$.value,
 
-    watchItem$: (localId$: Observable<string | null>) =>
-      derive([localId$, itemsById$], (id, map) => ({ id, item: id ? (map.get(id) ?? null) : null })).pipe(
-        switchMap(({ id, item }) => {
-          if (!id) return of(null);
+    watchItem$: (ref$: Observable<ItemRef | null>) =>
+      derive([ref$, itemsByRef$], (ref, map) => ({ ref, item: ref ? (map.get(ref) ?? null) : null })).pipe(
+        switchMap(({ ref, item }) => {
+          if (!ref) return of(null);
           if (item) return of(item);
-          return from(getItemByLocalId(db, id).then((found) => (found ? { ...found, outgoingCount: 0, incomingCount: 0 } : null)));
+          return from(resolveItemRef(ref).then((found) => (found ? { ...found, outgoingCount: 0, incomingCount: 0 } : null)));
         }),
         distinctUntilChanged(isSameItemSummary),
         shareReplay({ bufferSize: 1, refCount: true }),
@@ -213,7 +227,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
 
     searchFts: (query: string, limit = 8) => searchItemsFts(db, query, limit),
     findDuplicates: (input: { texts?: readonly string[]; title?: string; excludeLocalId?: string }) => findPotentialDuplicates(db, input),
-    getItemByNumber: (num: number) => getItemByIssueNumber(db, num),
+    resolveItemRef,
 
     async createItem(draft: ItemDraft) {
       const item = await createLocalItem(db, draft);
@@ -280,6 +294,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
         applyConfig(next);
 
         if (strategy === "pull_replace_local") await resetLocalStorage();
+        if (strategy !== "pull_from_remote") workspaceChanged$.next();
       } else {
         applyConfig(next);
       }
@@ -319,6 +334,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
         await mediaStore.clear();
         mediaResolver.revokeAll();
         applyConfig({ token: config$.value.token, owner: "", repo: "", projectNumber: 0 });
+        workspaceChanged$.next();
       } finally {
         suppressAutoStart = false;
       }
@@ -329,6 +345,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
       await syncEngine.waitForIdle();
       applyConfig({ token: config$.value.token, owner: "", repo: "", projectNumber: 0 });
       await resetLocalStorage();
+      workspaceChanged$.next();
     },
 
     async forceResetDatabase() {
@@ -347,6 +364,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
         document.removeEventListener("visibilitychange", onVisibility);
       }
       syncEngine.dispose();
+      workspaceChanged$.complete();
     },
   };
 }

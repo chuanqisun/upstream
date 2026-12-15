@@ -6,6 +6,7 @@ import { FacetbarComponent } from "./components/facetbar.component";
 import { LockBannerComponent } from "./components/lock-banner.component";
 import { MasterTableComponent } from "./components/master-table.component";
 import { TopbarComponent } from "./components/topbar.component";
+import { itemRefFromItem } from "./domain/item";
 import { createUiStore, type DialogName } from "./state/ui-store";
 import { getWorkspaceStore, type WorkspaceStore } from "./state/workspace-store";
 import "./style.css";
@@ -76,7 +77,7 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
         sfxEnabled$: ui.sfxEnabled$,
         focusOmnibox$: ui.focusOmnibox$,
         searchFts: ws.searchFts,
-        onSelectItem: (item) => ui.selectItem(item.localId, true),
+        onSelectItem: (item) => ui.selectItem(itemRefFromItem(item), { resetFilters: true }),
         onStartCreate: ui.startCreate,
         onToggleColorMode: ui.toggleColorMode,
         onToggleSfx: ui.toggleSfx,
@@ -85,7 +86,7 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
         demoExitUrl,
       })}
       ${FacetbarComponent({
-        activeViewId$: ui.activeViewId$,
+        activeView$: ui.activeView$,
         views$: ws.views$,
         viewCounts$: ui.viewCounts$,
         primaryField$: ui.primaryField$,
@@ -100,11 +101,11 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
           list$: ui.list$,
           columns$: ui.tableColumns$,
           labelMap$: ws.labelMap$,
-          sort$: ui.activeSort$,
+          sort$: ui.sort$,
           selectedLocalId$: ui.selectedLocalId$,
           isDetailReadMode$: ui.isDetailReadMode$,
           isConfigured$: ws.isConfigured$,
-          onSelect: (item) => ui.selectItem(item.localId),
+          onSelect: (item) => ui.selectItem(itemRefFromItem(item)),
           onStepSelection: ui.stepSelection,
           onSelectEdge: ui.selectEdge,
           onEnterItem: ui.enterDetail,

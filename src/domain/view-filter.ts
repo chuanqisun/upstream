@@ -201,13 +201,29 @@ export function createDraftFromContext(
 }
 
 export type SortDir = "asc" | "desc";
-export type SortKey = "num" | "title" | "labels" | "updated" | `field:${string}`;
+export type SortKey = "num" | "title" | "labels" | "updated" | (string & {});
 export interface SortState {
   key: SortKey;
   dir: SortDir;
 }
 
+const BUILTIN_SORT_KEYS = new Set<string>(["num", "title", "labels", "updated"]);
+const SORT_PARAM_RE = /^([a-zA-Z0-9_-]{1,64})\.(asc|desc)$/;
 const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export function fieldSortKey(field: Pick<ProjectFieldRecord, "id" | "name">): SortKey {
+  const s = slug(field.name);
+  return s && !BUILTIN_SORT_KEYS.has(s) ? s : field.id;
+}
+
+export function parseSortParam(raw: string | null): SortState | null {
+  const m = raw ? raw.match(SORT_PARAM_RE) : null;
+  return m ? { key: m[1], dir: m[2] as SortDir } : null;
+}
+
+export function formatSortParam(sort: SortState | null): string | null {
+  return sort && SORT_PARAM_RE.test(`${sort.key}.${sort.dir}`) ? `${sort.key}.${sort.dir}` : null;
+}
 
 export function nextSortState(cur: SortState | null, key: SortKey, defaultDir: SortDir = "asc"): SortState | null {
   if (!cur || cur.key !== key) return { key, dir: defaultDir };
@@ -219,8 +235,7 @@ export function sortItems<T extends KnowledgeItemSummary>(items: readonly T[], s
   if (!sort || items.length < 2) return [...items];
 
   const sign = sort.dir === "asc" ? 1 : -1;
-  const fid = sort.key.startsWith("field:") ? sort.key.slice(6) : null;
-  const field = fid ? fields.find((f) => f.id === fid) : undefined;
+  const field = BUILTIN_SORT_KEYS.has(sort.key) ? undefined : fields.find((f) => fieldSortKey(f) === sort.key);
   const optionRank =
     field && (field.dataType === "SINGLE_SELECT" || field.dataType === "ITERATION") && field.options.length > 0
       ? new Map(field.options.map((o, i) => [o.name.toLowerCase(), i]))
@@ -234,9 +249,9 @@ export function sortItems<T extends KnowledgeItemSummary>(items: readonly T[], s
       const ms = Date.parse(getItemUpdatedAt(it));
       return Number.isNaN(ms) ? null : ms;
     }
-    if (!fid) return null;
+    if (!field) return null;
 
-    const val = it.fields[fid];
+    const val = it.fields[field.id];
     if (val == null || val === "") return null;
     if (typeof val === "number") return Number.isFinite(val) ? val : null;
     if (Array.isArray(val)) return val.length ? val.join(", ") : null;

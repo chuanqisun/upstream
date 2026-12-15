@@ -3,7 +3,7 @@ import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
 import { BehaviorSubject, debounceTime, distinctUntilChanged, from, map, Observable, switchMap } from "rxjs";
 import { playSfx } from "../audio/sfx";
-import { orderProjectFields, type FieldValue, type ItemDraft, type ProjectFieldRecord } from "../domain/item";
+import { orderProjectFields, type FieldValue, type ItemDraft, type ItemRef, type ProjectFieldRecord } from "../domain/item";
 import type { UiStore } from "../state/ui-store";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, observe, renderFlash, renderPillPicker, slice, withEffect } from "../ui-kit";
@@ -64,7 +64,7 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
     switchMap((inp) => from(ws.findDuplicates({ texts: inp.texts, title: inp.title, excludeLocalId: inp.excludeLocalId }))),
     map((res) => {
       if (res.exact.length === 0 && res.similar.length === 0) return nothing;
-      const jump = (id: string) => ui.selectItem(id, true);
+      const jump = (ref: ItemRef) => ui.selectItem(ref, { resetFilters: true });
       return renderFlash({
         role: "status",
         title: res.exact.length > 0 ? `Exact match (${res.exact.length})` : `Similar (${res.similar.length})`,

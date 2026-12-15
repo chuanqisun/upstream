@@ -1,5 +1,14 @@
 import { html, nothing, type TemplateResult } from "lit";
-import { formatFieldValue, formatItemNum, type FieldValue, type KnowledgeItem, type LabelRecord, type ProjectFieldRecord } from "../domain/item";
+import {
+  formatFieldValue,
+  formatItemNum,
+  itemRefFromItem,
+  type FieldValue,
+  type ItemRef,
+  type KnowledgeItem,
+  type LabelRecord,
+  type ProjectFieldRecord,
+} from "../domain/item";
 import { icon, renderPill, renderPillPicker } from "../ui-kit";
 
 const TEXT_LINK_RE = /(https?:\/\/[^\s<>]+|\b10\.\d{4,9}\/[^\s<>]+)/g;
@@ -68,10 +77,10 @@ export function renderItemStateIcon(item: Pick<KnowledgeItem, "state" | "issueNu
 export function renderItemRefButton(
   item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title">,
   className: string,
-  onClick: (localId: string) => void,
+  onClick: (ref: ItemRef) => void,
 ): TemplateResult {
   return html`
-    <button type="button" class=${className} @click=${() => onClick(item.localId)}>
+    <button type="button" class=${className} @click=${() => onClick(itemRefFromItem(item))}>
       <span class="ref-num mono tabular">${formatItemNum(item)}</span>
       <span class="lbl">${item.title}</span>
     </button>

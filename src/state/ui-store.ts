@@ -1,9 +1,10 @@
-import { BehaviorSubject, combineLatest, distinctUntilChanged, filter, map, Observable, Subject } from "rxjs";
+import { BehaviorSubject, combineLatest, distinctUntilChanged, filter, ignoreElements, map, merge, Observable, Subject, tap } from "rxjs";
 import { installSfxDelegation, isSfxEnabled, playSfx, setSfxEnabled } from "../audio/sfx";
 import {
   extractSnapshot,
-  fieldKey,
+  itemRefFromItem,
   type ItemDraft,
+  type ItemRef,
   type KnowledgeItem,
   type KnowledgeItemSummary,
   type LabelRecord,
@@ -14,43 +15,45 @@ import {
 import {
   createDraftFromContext,
   findPrimarySelectField,
+  formatSortParam,
   getViewVisibleFields,
   matchesViewFilter,
   nextSortState,
+  parseSortParam,
   sortItems,
   type SortDir,
   type SortKey,
   type SortState,
 } from "../domain/view-filter";
-import { derive, slice } from "../ui-kit";
+import { createUrlParam, derive, slice, type UrlCodec, type UrlWriteMode } from "../ui-kit";
 import { loadColorMode, saveColorMode, type ColorMode } from "./config";
 import type { WorkspaceStore } from "./workspace-store";
 
 const INITIAL_LIMIT = 60;
 const PAGE_INCREMENT = 60;
+const POS_INT_RE = /^[1-9]\d{0,9}$/;
+const ITEM_REF_RE = /^(?:[1-9]\d{0,9}|local:[A-Za-z0-9_-]{1,64})$/;
 const FOCUSABLE_SEL = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 
-function isFocusInDetail(): boolean {
-  return typeof document !== "undefined" && Boolean(document.activeElement?.closest("#detail-pane"));
-}
+const viewCodec: UrlCodec<number | null> = {
+  decode(raw) {
+    if (!raw || !POS_INT_RE.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) ? n : null;
+  },
+  encode: (v) => (v != null && Number.isSafeInteger(v) && v > 0 ? String(v) : null),
+};
 
-function focusFirstInDetail(): void {
-  if (typeof document === "undefined") return;
-  const tryFocus = () => {
-    const pane = document.getElementById("detail-pane");
-    const target = pane && [...pane.querySelectorAll<HTMLElement>(FOCUSABLE_SEL)].find((el) => el.getClientRects().length > 0);
-    if (target) target.focus();
-    return Boolean(target);
-  };
-  queueMicrotask(() => {
-    if (!tryFocus() && typeof requestAnimationFrame !== "undefined") requestAnimationFrame(tryFocus);
-  });
-}
+const itemRefCodec: UrlCodec<ItemRef | null> = {
+  decode: (raw) => (raw && ITEM_REF_RE.test(raw) ? (raw as ItemRef) : null),
+  encode: (v) => (v && ITEM_REF_RE.test(v) ? v : null),
+};
 
-function focusTableBody(): void {
-  if (typeof document === "undefined") return;
-  document.querySelector<HTMLElement>("#master-pane tbody")?.focus({ preventScroll: true });
-}
+const sortCodec: UrlCodec<SortState | null> = {
+  decode: parseSortParam,
+  encode: formatSortParam,
+  equals: (a, b) => a?.key === b?.key && a?.dir === b?.dir,
+};
 
 export type DialogName = "settings" | "preview" | null;
 export type SyncPulseKind = "synced" | "error" | null;
@@ -61,12 +64,6 @@ export interface DetailFormSession {
   draft: ItemDraft;
 }
 
-export type DetailPaneState =
-  | { mode: "closed"; userClosed: boolean }
-  | { mode: "read"; localId: string }
-  | { mode: "create"; draft: ItemDraft }
-  | { mode: "edit"; localId: string; draft: ItemDraft };
-
 export type UiStore = ReturnType<typeof createUiStore>;
 
 export function createUiStore(workspace: WorkspaceStore) {
@@ -76,15 +73,17 @@ export function createUiStore(workspace: WorkspaceStore) {
   const colorMode$ = new BehaviorSubject<ColorMode>(initialMode);
   const sfxEnabled$ = new BehaviorSubject<boolean>(isSfxEnabled());
   const syncPulse$ = new BehaviorSubject<SyncPulseKind>(null);
-  const activeViewId$ = new BehaviorSubject<string>("ALL");
+  const activeViewNumber$ = createUrlParam("view", viewCodec);
+  const selectedItemRef$ = createUrlParam("item", itemRefCodec);
   const primaryFilterValues$ = new BehaviorSubject<ReadonlySet<string>>(new Set());
-  const sort$ = new BehaviorSubject<SortState | null>(null);
+  const sort$ = createUrlParam("sort", sortCodec);
   const rowLimit$ = new BehaviorSubject<number>(INITIAL_LIMIT);
-  const detailPane$ = new BehaviorSubject<DetailPaneState>({ mode: "closed", userClosed: false });
+  const formSession$ = new BehaviorSubject<DetailFormSession | null>(null);
   const activeDialog$ = new BehaviorSubject<DialogName>(null);
   const focusOmnibox$ = new Subject<void>();
 
   let latestVisible: KnowledgeItemSummary[] = [];
+  let latestItemsByRef: ReadonlyMap<ItemRef, KnowledgeItemSummary> = new Map();
   let latestActiveView: ProjectViewRecord | null = null;
   let latestFields: ProjectFieldRecord[] = [];
   let latestLabels: LabelRecord[] = [];
@@ -104,23 +103,23 @@ export function createUiStore(workspace: WorkspaceStore) {
     );
   }
 
-  const activeView$ = derive([workspace.views$, activeViewId$], (views, id) => (id === "ALL" ? null : (views.find((v) => v.id === id) ?? null)));
+  const activeView$ = derive([workspace.views$, activeViewNumber$], (views, num) => (num == null ? null : (views.find((v) => v.number === num) ?? null)));
   const primaryField$ = slice(workspace.fields$, findPrimarySelectField);
 
   const viewCounts$ = derive([workspace.allItems$, workspace.views$, workspace.fields$], (items, views, fields) => {
-    const counts: Record<string, number> = { ALL: items.length };
-    for (const v of views) counts[v.id] = items.reduce((acc, it) => (matchesViewFilter(it, v.filter, fields) ? acc + 1 : acc), 0);
-    return counts;
+    const counts = new Map<number | null, number>([[null, items.length]]);
+    for (const v of views)
+      counts.set(
+        v.number,
+        items.reduce((acc, it) => (matchesViewFilter(it, v.filter, fields) ? acc + 1 : acc), 0),
+      );
+    return counts as ReadonlyMap<number | null, number>;
   });
 
   const tableColumns$ = derive([activeView$, workspace.fields$], (view, fields) => getViewVisibleFields(view, fields).slice(0, 3));
 
-  const activeSort$ = derive([sort$, tableColumns$], (sort, cols) =>
-    sort && (!sort.key.startsWith("field:") || cols.some((c) => fieldKey(c.id) === sort.key)) ? sort : null,
-  );
-
   const sortedItems$ = derive(
-    [workspace.allItems$, activeView$, workspace.fields$, primaryField$, primaryFilterValues$, activeSort$],
+    [workspace.allItems$, activeView$, workspace.fields$, primaryField$, primaryFilterValues$, sort$],
     (allItems, view, fields, primaryField, primaryVals, sort) => {
       const filtered = allItems.filter((it) => {
         if (view && !matchesViewFilter(it, view.filter, fields)) return false;
@@ -135,18 +134,11 @@ export function createUiStore(workspace: WorkspaceStore) {
   );
 
   const list$ = derive([sortedItems$, rowLimit$], (items, limit) => ({ items: items.slice(0, limit), totalCount: items.length }));
-  const isDetailOpen$ = slice(detailPane$, (p) => p.mode !== "closed");
-  const isDetailReadMode$ = slice(detailPane$, (p) => p.mode === "read" || p.mode === "closed");
-  const selectedLocalId$ = slice(detailPane$, (p) => (p.mode === "read" || p.mode === "edit" ? p.localId : null));
-  const formSession$ = slice(detailPane$, (p): DetailFormSession | null =>
-    p.mode === "create"
-      ? { mode: "create", editingLocalId: null, draft: p.draft }
-      : p.mode === "edit"
-        ? { mode: "edit", editingLocalId: p.localId, draft: p.draft }
-        : null,
-  );
+  const isDetailOpen$ = derive([selectedItemRef$, formSession$], (ref, form) => ref !== null || form !== null);
+  const isDetailReadMode$ = slice(formSession$, (f) => f === null);
   const activeFormSession$ = formSession$.pipe(filter((s): s is DetailFormSession => s !== null));
-  const selectedItem$ = workspace.watchItem$(selectedLocalId$);
+  const selectedItem$ = workspace.watchItem$(selectedItemRef$);
+  const selectedLocalId$ = slice(selectedItem$, (it) => it?.localId ?? null);
   const backlinks$ = workspace.watchBacklinks$(selectedItem$);
 
   function clearPrimaryFilter(resetPage = false): void {
@@ -156,47 +148,46 @@ export function createUiStore(workspace: WorkspaceStore) {
     if (resetPage) rowLimit$.next(INITIAL_LIMIT);
   }
 
-  function selectItem(localId: string, resetFilters = false): void {
-    if (resetFilters) {
-      activeViewId$.next("ALL");
+  function selectItem(ref: ItemRef, opts?: { resetFilters?: boolean; mode?: UrlWriteMode }): void {
+    const mode = opts?.mode ?? "push";
+    formSession$.next(null);
+    if (opts?.resetFilters) {
       clearPrimaryFilter();
+      activeViewNumber$.next(null, mode);
     }
-    detailPane$.next({ mode: "read", localId });
+    selectedItemRef$.next(ref, mode);
   }
 
   function closeDetail(restoreTableFocus = false): void {
-    if (detailPane$.value.mode !== "closed") playSfx("close");
-    detailPane$.next({ mode: "closed", userClosed: true });
+    if (selectedItemRef$.value !== null || formSession$.value !== null) playSfx("close");
+    formSession$.next(null);
+    selectedItemRef$.next(null);
     if (restoreTableFocus) queueMicrotask(focusTableBody);
   }
 
   function cancelForm(forceRestoreFocus = false): void {
-    const cur = detailPane$.value;
+    if (!formSession$.value) return;
     const restore = forceRestoreFocus || isFocusInDetail();
-    if (cur.mode === "edit") {
-      playSfx("close");
-      detailPane$.next({ mode: "read", localId: cur.localId });
-      if (restore) focusFirstInDetail();
-    } else if (cur.mode === "create") {
-      playSfx("close");
-      const firstId = latestVisible[0]?.localId;
-      detailPane$.next(firstId ? { mode: "read", localId: firstId } : { mode: "closed", userClosed: false });
-      if (restore) {
-        if (firstId) focusFirstInDetail();
-        else queueMicrotask(focusTableBody);
-      }
+    playSfx("close");
+    formSession$.next(null);
+    if (restore) {
+      if (selectedItemRef$.value !== null) focusFirstInDetail();
+      else queueMicrotask(focusTableBody);
     }
   }
 
   async function commitForm(): Promise<void> {
-    const cur = detailPane$.value;
-    if (cur.mode !== "create" && cur.mode !== "edit") return;
+    const cur = formSession$.value;
+    if (!cur) return;
     const restore = isFocusInDetail();
     try {
-      if (cur.mode === "create") selectItem((await workspace.createItem(cur.draft)).localId);
-      else {
-        await workspace.updateItem(cur.localId, cur.draft);
-        selectItem(cur.localId);
+      if (cur.mode === "create") {
+        const created = await workspace.createItem(cur.draft);
+        formSession$.next(null);
+        selectItem(itemRefFromItem(created));
+      } else {
+        await workspace.updateItem(cur.editingLocalId!, cur.draft);
+        formSession$.next(null);
       }
       if (restore) focusFirstInDetail();
       playSfx("save");
@@ -209,12 +200,12 @@ export function createUiStore(workspace: WorkspaceStore) {
   function selectVisibleIndex(resolveIdx: (curIdx: number, len: number) => number): void {
     const len = latestVisible.length;
     if (!len) return;
-    const cur = detailPane$.value;
-    const curId = cur.mode === "read" || cur.mode === "edit" ? cur.localId : null;
+    const curRef = selectedItemRef$.value;
+    const curId = curRef ? (latestItemsByRef.get(curRef)?.localId ?? null) : null;
     const curIdx = curId ? latestVisible.findIndex((r) => r.localId === curId) : -1;
-    const nextId = latestVisible[resolveIdx(curIdx, len)].localId;
-    if (nextId !== curId) playSfx("nav");
-    selectItem(nextId);
+    const next = latestVisible[resolveIdx(curIdx, len)];
+    if (next.localId !== curId) playSfx("nav");
+    selectItem(itemRefFromItem(next), { mode: "replace" });
   }
 
   const stepSelection = (delta: 1 | -1) => selectVisibleIndex((idx, len) => (idx < 0 ? (delta > 0 ? 0 : len - 1) : (idx + delta + len) % len));
@@ -223,19 +214,41 @@ export function createUiStore(workspace: WorkspaceStore) {
 
   function enterDetail(): void {
     if (!latestVisible.length) return;
-    const cur = detailPane$.value;
-    if (cur.mode === "closed") {
+    if (selectedItemRef$.value === null && formSession$.value === null) {
       playSfx("open");
-      selectItem(latestVisible[0].localId);
+      selectItem(itemRefFromItem(latestVisible[0]));
     }
     focusFirstInDetail();
   }
 
-  const lifecycleEffect$ = new Observable<void>(() => {
+  const promoteDraftRef$ = selectedItem$.pipe(
+    filter((it): it is KnowledgeItemSummary => Boolean(it && it.issueNumber != null && selectedItemRef$.value === `local:${it.localId}`)),
+    tap((it) => selectedItemRef$.replace(itemRefFromItem(it))),
+  );
+
+  const resetOnWorkspaceChange$ = workspace.workspaceChanged$.pipe(
+    tap(() => {
+      formSession$.next(null);
+      clearPrimaryFilter();
+      activeViewNumber$.replace(null);
+      selectedItemRef$.replace(null);
+      sort$.replace(null);
+    }),
+  );
+
+  const fieldReset$ = primaryField$.pipe(
+    map((f) => f?.id ?? ""),
+    distinctUntilChanged(),
+    tap(() => clearPrimaryFilter()),
+  );
+
+  const domAndSnapshotsEffect$ = new Observable<void>(() => {
     const listSub = list$.subscribe(({ items }) => {
       latestVisible = items;
-      const cur = detailPane$.value;
-      if (cur.mode === "closed" && !cur.userClosed && items.length > 0) detailPane$.next({ mode: "read", localId: items[0].localId });
+    });
+
+    const refMapSub = workspace.itemsByRef$.subscribe((m) => {
+      latestItemsByRef = m;
     });
 
     const ctxSub = combineLatest([activeView$, workspace.fields$, workspace.labels$]).subscribe(([v, f, l]) => {
@@ -243,13 +256,6 @@ export function createUiStore(workspace: WorkspaceStore) {
       latestFields = f;
       latestLabels = l;
     });
-
-    const fieldResetSub = primaryField$
-      .pipe(
-        map((f) => f?.id ?? ""),
-        distinctUntilChanged(),
-      )
-      .subscribe(() => clearPrimaryFilter());
 
     let prevStatus: SyncStatus | null = null;
     let activeRunHadWork = false;
@@ -291,8 +297,7 @@ export function createUiStore(workspace: WorkspaceStore) {
         focusOmnibox$.next();
         return;
       }
-      const pane = detailPane$.value;
-      if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key === "Enter" && (pane.mode === "create" || pane.mode === "edit")) {
+      if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key === "Enter" && formSession$.value !== null) {
         e.preventDefault();
         void commitForm();
         return;
@@ -312,21 +317,24 @@ export function createUiStore(workspace: WorkspaceStore) {
           !inDetail &&
           Boolean(active && (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable || active.closest(".cm-editor")));
         if (inUnrelatedField) return;
-        if (pane.mode === "create" || pane.mode === "edit") {
+        if (formSession$.value !== null) {
           e.preventDefault();
           cancelForm(true);
-        } else if (pane.mode === "read") {
+        } else if (selectedItemRef$.value !== null) {
           e.preventDefault();
           closeDetail(true);
         }
       }
     };
 
+    const onPopState = () => formSession$.next(null);
+
     if (typeof document !== "undefined") document.addEventListener("keydown", onKeyDown);
+    if (typeof window !== "undefined") window.addEventListener("popstate", onPopState);
     return () => {
       listSub.unsubscribe();
+      refMapSub.unsubscribe();
       ctxSub.unsubscribe();
-      fieldResetSub.unsubscribe();
       syncAudioSub.unsubscribe();
       detachSfx?.();
       if (pulseTimer) {
@@ -334,28 +342,30 @@ export function createUiStore(workspace: WorkspaceStore) {
         pulseTimer = null;
       }
       if (typeof document !== "undefined") document.removeEventListener("keydown", onKeyDown);
+      if (typeof window !== "undefined") window.removeEventListener("popstate", onPopState);
     };
   });
+
+  const lifecycleEffect$ = merge(promoteDraftRef$, resetOnWorkspaceChange$, fieldReset$, domAndSnapshotsEffect$).pipe(ignoreElements());
 
   return {
     colorMode$: colorMode$.asObservable(),
     sfxEnabled$: sfxEnabled$.asObservable(),
     syncPulse$: syncPulse$.asObservable(),
-    activeViewId$: activeViewId$.asObservable(),
+    selectedItemRef$: selectedItemRef$ as Observable<ItemRef | null>,
     primaryFilterValues$: primaryFilterValues$.asObservable(),
     activeView$,
     primaryField$,
     viewCounts$,
     tableColumns$,
-    activeSort$,
+    sort$: sort$ as Observable<SortState | null>,
     list$,
-    detailPane$: detailPane$.asObservable(),
     isDetailOpen$,
     isDetailReadMode$,
     selectedLocalId$,
     selectedItem$,
     backlinks$,
-    formSession$,
+    formSession$: formSession$.asObservable(),
     activeFormSession$,
     activeDialog$: activeDialog$.asObservable(),
     focusOmnibox$: focusOmnibox$.asObservable(),
@@ -381,10 +391,14 @@ export function createUiStore(workspace: WorkspaceStore) {
       return workspace.syncNow();
     },
 
-    selectView(viewId: string) {
-      activeViewId$.next(viewId);
+    selectView(viewNumber: number | null, mode: UrlWriteMode = "push") {
       rowLimit$.next(INITIAL_LIMIT);
-      if (typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches) closeDetail();
+      activeViewNumber$.next(viewNumber, mode);
+      if (typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches) {
+        if (selectedItemRef$.value !== null || formSession$.value !== null) playSfx("close");
+        formSession$.next(null);
+        selectedItemRef$.next(null, mode);
+      }
     },
 
     togglePrimaryFilter(val: string) {
@@ -401,7 +415,7 @@ export function createUiStore(workspace: WorkspaceStore) {
     },
 
     toggleSort(key: SortKey, defaultDir: SortDir) {
-      sort$.next(nextSortState(sort$.value, key, defaultDir));
+      sort$.replace(nextSortState(sort$.value, key, defaultDir));
       rowLimit$.next(INITIAL_LIMIT);
     },
 
@@ -417,33 +431,39 @@ export function createUiStore(workspace: WorkspaceStore) {
 
     startCreate(rawQuery: string) {
       playSfx("open");
-      detailPane$.next({ mode: "create", draft: createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels) });
+      formSession$.next({ mode: "create", editingLocalId: null, draft: createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels) });
     },
 
     startEdit(item: KnowledgeItem) {
       playSfx("open");
-      detailPane$.next({ mode: "edit", localId: item.localId, draft: extractSnapshot(item) });
+      formSession$.next({ mode: "edit", editingLocalId: item.localId, draft: extractSnapshot(item) });
     },
 
     updateDraft(updater: (prev: ItemDraft) => ItemDraft) {
-      const cur = detailPane$.value;
-      if (cur.mode === "create" || cur.mode === "edit") detailPane$.next({ ...cur, draft: updater(cur.draft) });
+      const cur = formSession$.value;
+      if (cur) formSession$.next({ ...cur, draft: updater(cur.draft) });
     },
 
     cancelForm: () => cancelForm(false),
     commitForm,
 
-    async jumpIssueNumber(num: number) {
-      const found = await workspace.getItemByNumber(num);
-      if (found) selectItem(found.localId, true);
+    async jumpToItem(ref: ItemRef) {
+      const cached = latestItemsByRef.get(ref);
+      if (cached) {
+        selectItem(itemRefFromItem(cached), { resetFilters: true });
+        return;
+      }
+      const found = await workspace.resolveItemRef(ref);
+      if (found) selectItem(itemRefFromItem(found), { resetFilters: true });
     },
 
     async revertItem(localId: string) {
       const res = await workspace.revertItem(localId);
-      const cur = detailPane$.value;
-      if (!res && cur.mode === "read" && cur.localId === localId) {
+      const curRef = selectedItemRef$.value;
+      const curLocalId = curRef ? (latestItemsByRef.get(curRef)?.localId ?? (curRef.startsWith("local:") ? curRef.slice(6) : null)) : null;
+      if (!res && formSession$.value === null && curLocalId === localId) {
         const next = latestVisible.find((r) => r.localId !== localId);
-        detailPane$.next(next ? { mode: "read", localId: next.localId } : { mode: "closed", userClosed: false });
+        selectedItemRef$.replace(next ? itemRefFromItem(next) : null);
       }
     },
 
@@ -461,4 +481,26 @@ export function createUiStore(workspace: WorkspaceStore) {
       focusOmnibox$.next();
     },
   };
+}
+
+function isFocusInDetail(): boolean {
+  return typeof document !== "undefined" && Boolean(document.activeElement?.closest("#detail-pane"));
+}
+
+function focusFirstInDetail(): void {
+  if (typeof document === "undefined") return;
+  const tryFocus = () => {
+    const pane = document.getElementById("detail-pane");
+    const target = pane && [...pane.querySelectorAll<HTMLElement>(FOCUSABLE_SEL)].find((el) => el.getClientRects().length > 0);
+    if (target) target.focus();
+    return Boolean(target);
+  };
+  queueMicrotask(() => {
+    if (!tryFocus() && typeof requestAnimationFrame !== "undefined") requestAnimationFrame(tryFocus);
+  });
+}
+
+function focusTableBody(): void {
+  if (typeof document === "undefined") return;
+  document.querySelector<HTMLElement>("#master-pane tbody")?.focus({ preventScroll: true });
 }

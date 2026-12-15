@@ -10,10 +10,9 @@ export interface DemoBootstrap {
 
 export function createDemoBootstrap(): DemoBootstrap {
   const demoUrl = new URL("demo/vektor.sqlite3", document.baseURI).href;
-  const exit = new URL(window.location.href);
-  exit.searchParams.delete("demo");
+  const demoExitUrl = typeof location !== "undefined" ? location.pathname : "./";
 
   const db = createWorkerSqliteDb({ demoUrl });
   const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore(), initialConfig: { ...DEFAULT_CONFIG } });
-  return { ws, demoExitUrl: exit.href };
+  return { ws, demoExitUrl };
 }

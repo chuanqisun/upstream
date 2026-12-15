@@ -141,6 +141,8 @@ export interface SyncEvent {
   kind: "pull" | "push" | "merge" | "conflict" | "error";
 }
 
+export type ItemRef = `${number}` | `local:${string}`;
+
 export interface SyncStatus {
   connection: SyncConnection;
   phase: SyncPhase;
@@ -271,6 +273,10 @@ export function isSameSnapshot(a: ItemSnapshot, b: ItemSnapshot): boolean {
 
 export function formatItemNum(item: Pick<KnowledgeItem, "issueNumber">, draftLabel = "draft"): string {
   return item.issueNumber != null ? `#${item.issueNumber}` : draftLabel;
+}
+
+export function itemRefFromItem(item: Pick<KnowledgeItem, "localId" | "issueNumber">): ItemRef {
+  return item.issueNumber != null ? `${item.issueNumber}` : `local:${item.localId}`;
 }
 
 export function getItemUpdatedAt(item: Pick<KnowledgeItem, "remoteUpdatedAt" | "localUpdatedAt" | "syncStatus">): string {

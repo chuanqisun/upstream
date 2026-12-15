@@ -798,20 +798,13 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
     };
   });
 
-  const demoHref = (() => {
-    if (typeof location === "undefined") return "?demo=true";
-    const u = new URL(location.href);
-    u.searchParams.set("demo", "true");
-    return u.href;
-  })();
-
   return withEffect(
     html`
       <div class="settings-dialog-component">${observe(bodyView$)}${observe(syncView$)}</div>
       <a slot="footer" class="btn" href="https://github.com/chuanqisun/upstream" target="_blank" rel="noopener">
         ${icon("mark-github", 14)}<span>GitHub</span>
       </a>
-      <a slot="footer" class="btn" href=${demoHref}>Demo</a>
+      <a slot="footer" class="btn" href="?demo=true&item=66">Demo</a>
     `,
     initEffect$,
   );

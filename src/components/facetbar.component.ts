@@ -2,19 +2,19 @@ import { html, nothing } from "lit";
 import { map, type Observable } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import type { ProjectFieldRecord, ProjectViewRecord } from "../domain/item";
-import { boldStable, component, handleRovingKeyDown, icon, observe, slice } from "../ui-kit";
+import { boldStable, component, handleRovingKeyDown, icon, observe, slice, type UrlWriteMode } from "../ui-kit";
 import "./facetbar.component.css";
 import { optionColorCss } from "./project-field";
 
 const PRIMARY_FILTER_POPOVER_ID = "primary-filter-popover";
 
 export interface FacetbarProps {
-  activeViewId$: Observable<string>;
+  activeView$: Observable<ProjectViewRecord | null>;
   views$: Observable<ProjectViewRecord[]>;
-  viewCounts$: Observable<Record<string, number>>;
+  viewCounts$: Observable<ReadonlyMap<number | null, number>>;
   primaryField$: Observable<ProjectFieldRecord | null>;
   primaryFilterValues$: Observable<ReadonlySet<string>>;
-  onSelectView: (viewId: string) => void;
+  onSelectView: (viewNumber: number | null, mode?: UrlWriteMode) => void;
   onTogglePrimaryFilter: (val: string) => void;
   onClearPrimaryFilter: () => void;
 }
@@ -42,8 +42,9 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
     handleRovingKeyDown<HTMLButtonElement>(e, '[role="tab"]', {
       scrollIntoView: true,
       onMove: (target) => {
-        if (!target.dataset.viewId) return;
-        props.onSelectView(target.dataset.viewId);
+        const raw = target.dataset.viewNum;
+        if (raw === undefined) return;
+        props.onSelectView(raw === "" ? null : Number(raw), "replace");
         playSfx("nav");
       },
     });
@@ -52,26 +53,23 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
   const tabsView$ = props.views$.pipe(
     map((views) => {
       const tabs = [
-        { id: "ALL", label: "All", isBoard: false },
-        ...views.map((v) => ({ id: v.id, label: v.name.trim() || `View ${v.number}`, isBoard: v.layout === "BOARD_LAYOUT" })),
+        { num: null as number | null, label: "All", isBoard: false },
+        ...views.map((v) => ({ num: v.number, label: v.name.trim() || `View ${v.number}`, isBoard: v.layout === "BOARD_LAYOUT" })),
       ];
-      const ids = new Set(tabs.map((t) => t.id));
-      const effectiveActive$ = slice(props.activeViewId$, (active) => (ids.has(active) ? active : "ALL"));
-
       return tabs.map((t) => {
-        const isSelected$ = slice(effectiveActive$, (active) => active === t.id);
+        const isSelected$ = slice(props.activeView$, (v) => (v?.number ?? null) === t.num);
         return html`
           <button
             type="button"
             role="tab"
-            data-view-id=${t.id}
+            data-view-num=${t.num == null ? "" : String(t.num)}
             aria-selected=${observe(isSelected$.pipe(map(String)))}
             tabindex=${observe(isSelected$.pipe(map((sel) => (sel ? "0" : "-1"))))}
-            @click=${() => props.onSelectView(t.id)}
+            @click=${() => props.onSelectView(t.num, "push")}
           >
             <span class="tab-inner">
               ${icon(t.isBoard ? "project" : "table")} ${boldStable(t.label)}
-              <span class="counter">${observe(slice(props.viewCounts$, (counts) => counts[t.id] ?? 0))}</span>
+              <span class="counter">${observe(slice(props.viewCounts$, (counts) => counts.get(t.num) ?? 0))}</span>
             </span>
           </button>
         `;

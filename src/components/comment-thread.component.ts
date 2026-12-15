@@ -1,7 +1,7 @@
 import { html, nothing } from "lit";
 import { BehaviorSubject, distinctUntilChanged, map, Observable, Subject } from "rxjs";
 import { playSfx } from "../audio/sfx";
-import { MAX_COMMENT_BODY_LENGTH, type CommentRecord, type KnowledgeItem } from "../domain/item";
+import { MAX_COMMENT_BODY_LENGTH, type CommentRecord, type ItemRef, type KnowledgeItem } from "../domain/item";
 import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, icon, observe, slice, withEffect } from "../ui-kit";
 import "./comment-thread.component.css";
@@ -11,8 +11,7 @@ import { renderMarkdownBlocks, type MarkdownRenderHandlers } from "./markdown-vi
 export interface CommentThreadProps {
   item$: Observable<KnowledgeItem | null>;
   ws: WorkspaceStore;
-  onJumpIssueNumber: (num: number) => void;
-  onJumpLocalId: (localId: string) => void;
+  onJumpItem: (ref: ItemRef) => void;
 }
 
 interface FetchUiState {
@@ -68,8 +67,7 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
   }
 
   const handlers: MarkdownRenderHandlers = {
-    onJumpIssueNumber: props.onJumpIssueNumber,
-    onJumpLocalId: props.onJumpLocalId,
+    onJumpItem: props.onJumpItem,
   };
 
   async function submitReply(itemLocalId: string): Promise<void> {
@@ -260,8 +258,7 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
             onSubmit: () => {
               if (activeLocalId) void submitReply(activeLocalId);
             },
-            onJumpIssueNumber: props.onJumpIssueNumber,
-            onJumpLocalId: props.onJumpLocalId,
+            onJumpItem: props.onJumpItem,
           })}
           ${observe(slice(composerErr$, (e) => (e ? html`<div class="ct-err">${e}</div>` : nothing)))}
           <div class="ct-composer-foot">

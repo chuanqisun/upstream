@@ -4,8 +4,7 @@ import { renderMarkdownBlocks, type MarkdownRenderHandlers } from "./markdown-vi
 
 const handlers: MarkdownRenderHandlers = {
   draftTitles: new Map([["abc123", "Draft Title"]]),
-  onJumpIssueNumber: () => {},
-  onJumpLocalId: () => {},
+  onJumpItem: () => {},
 };
 
 /** Recursively flatten Lit TemplateResult strings + primitive/nested values for structural assertions in Node. */

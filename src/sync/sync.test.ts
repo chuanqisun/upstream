@@ -1105,4 +1105,29 @@ describe("Sync Engine (Pull, Outbox Checkpoints, Cross-Refs, Media, Conflicts & 
     expect(commentsOnParentB[0].body).toContain(`#${createdExistingB.issueNumber}`);
     engineB.dispose();
   });
+
+  it("enters pulling_meta synchronously on start() and syncNow() with no idle gap before pull", async () => {
+    db = createNodeSqliteDb();
+    const { gateway } = createFakeGitHub([makeRemoteItem(1, { title: "Remote item" })]);
+    const engine = createSyncEngine({ db, mediaStore: createMemoryMediaStore(), getGateway: () => gateway, isNavigatorOnline: () => true });
+
+    const phases: string[] = [];
+    const sub = engine.status$.subscribe((s) => {
+      if (phases[phases.length - 1] !== s.phase) phases.push(s.phase);
+    });
+
+    const startPromise = engine.start();
+    // Synchronously busy before first SQLite await resolves
+    expect(engine.getStatus().phase).toBe("pulling_meta");
+    await startPromise;
+    expect(phases).toEqual(["idle", "pulling_meta", "pulling_items", "idle"]);
+
+    const syncPromise = engine.syncNow();
+    expect(engine.getStatus().phase).toBe("pulling_meta");
+    await syncPromise;
+    expect(engine.getStatus().phase).toBe("idle");
+
+    sub.unsubscribe();
+    engine.dispose();
+  });
 });

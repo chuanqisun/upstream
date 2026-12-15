@@ -1,5 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { Lexer, type Token, type Tokens } from "marked";
+import type { ItemRef } from "../domain/item";
 import "../media/media-img.element";
 import "./markdown-view.css";
 
@@ -25,8 +26,7 @@ function lexCached(src: string): readonly Token[] {
 
 export interface MarkdownRenderHandlers {
   draftTitles?: ReadonlyMap<string, string>;
-  onJumpIssueNumber?: (issueNumber: number) => void;
-  onJumpLocalId?: (localId: string) => void;
+  onJumpItem?: (ref: ItemRef) => void;
 }
 
 function renderRefChip(label: string, onClick?: () => void): TemplateResult {
@@ -43,11 +43,11 @@ function renderPlainText(text: string, handlers: MarkdownRenderHandlers): Array<
       const targetId = part.slice(7);
       const title = handlers.draftTitles?.get(targetId);
       const label = title ? `@Draft: ${title.slice(0, 28)}${title.length > 28 ? "…" : ""}` : `@Draft:${targetId.slice(0, 6)}`;
-      return renderRefChip(label, handlers.onJumpLocalId ? () => handlers.onJumpLocalId!(targetId) : undefined);
+      return renderRefChip(label, handlers.onJumpItem ? () => handlers.onJumpItem!(`local:${targetId}`) : undefined);
     }
     if (/^#\d+$/.test(part)) {
       const num = Number(part.slice(1));
-      return renderRefChip(part, handlers.onJumpIssueNumber ? () => handlers.onJumpIssueNumber!(num) : undefined);
+      return renderRefChip(part, handlers.onJumpItem ? () => handlers.onJumpItem!(`${num}`) : undefined);
     }
     return part;
   });

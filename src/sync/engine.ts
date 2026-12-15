@@ -223,10 +223,7 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
       ? await pullColdStreaming(opts.db, gateway, onProgress, isAborted)
       : await pullWarmDelta(opts.db, gateway, latestMeta.last_items_sync_at, onProgress, isAborted);
 
-    if (isAborted()) {
-      patchStatus((p) => ({ ...p, phase: "idle", incoming: { ...p.incoming, active: false } }));
-      return;
-    }
+    if (isAborted()) return;
 
     patchStatus((p) => ({
       ...p,
@@ -268,6 +265,7 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
     }
 
     const myEpoch = syncEpoch;
+    if (kind !== "push") patchStatus((p) => ({ ...p, connection: "online", phase: "pulling_meta" }));
     inFlightSync = (async () => {
       let nextKind: RunKind | null = kind;
       try {
@@ -283,6 +281,13 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
         handleTopLevelError(err);
       } finally {
         inFlightSync = null;
+        if (syncEpoch !== myEpoch || !opts.getGateway() || !isNavOnline()) {
+          patchStatus((p) =>
+            p.phase === "pulling_meta" || p.phase === "pulling_items" || p.phase === "pushing"
+              ? { ...p, phase: isNavOnline() ? "idle" : "paused_offline", incoming: { ...p.incoming, active: false } }
+              : p,
+          );
+        }
       }
     })();
     return inFlightSync;
@@ -331,16 +336,27 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
     getStatus: () => status$.value,
 
     async start(): Promise<void> {
-      const [meta, outgoing] = await Promise.all([getAllSyncMeta(opts.db), getOutboxCounts(opts.db)]);
-      const paused = meta.auto_sync_paused === "1";
-      patchStatus((p) => ({
-        ...p,
-        outgoing,
-        autoSyncPaused: paused,
-        lastSyncedAt: meta.last_items_sync_at || null,
-        incoming: { ...p.incoming, totalCount: Number(meta.remote_total_count || 0) },
-      }));
-      if (!paused && isNavOnline() && opts.getGateway()) await syncNow();
+      const canSync = isNavOnline() && Boolean(opts.getGateway());
+      if (canSync && !inFlightSync) patchStatus((p) => ({ ...p, connection: "online", phase: "pulling_meta" }));
+      try {
+        const [meta, outgoing] = await Promise.all([getAllSyncMeta(opts.db), getOutboxCounts(opts.db)]);
+        if (disposed) return;
+        const paused = meta.auto_sync_paused === "1";
+        const willSync = !paused && isNavOnline() && Boolean(opts.getGateway());
+        patchStatus((p) => ({
+          ...p,
+          connection: isNavOnline() ? "online" : "offline",
+          phase: inFlightSync ? p.phase : willSync ? "pulling_meta" : isNavOnline() ? "idle" : "paused_offline",
+          outgoing,
+          autoSyncPaused: paused,
+          lastSyncedAt: meta.last_items_sync_at || null,
+          incoming: { ...p.incoming, totalCount: Number(meta.remote_total_count || 0) },
+        }));
+        if (willSync) await syncNow();
+      } catch (err) {
+        if (canSync && !disposed) handleTopLevelError(err);
+        throw err;
+      }
     },
 
     syncNow,

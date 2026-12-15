@@ -2,6 +2,7 @@ import { html, nothing } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { BehaviorSubject, map, Observable, of, switchMap } from "rxjs";
 import { playSfx } from "../audio/sfx";
+import type { ItemRef } from "../domain/item";
 import "../editor/markdown-editor.element";
 import type { UpMarkdownEditorElement } from "../editor/markdown-editor.element";
 import type { WorkspaceStore } from "../state/workspace-store";
@@ -27,8 +28,7 @@ export interface MarkdownFieldProps {
   onChange: (next: string) => void;
   onAttachImage: (file: File) => Promise<string | null>;
   onSubmit: () => void;
-  onJumpIssueNumber?: (num: number) => void;
-  onJumpLocalId?: (localId: string) => void;
+  onJumpItem?: (ref: ItemRef) => void;
 }
 
 export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
@@ -61,8 +61,7 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
   };
 
   const handlers: MarkdownRenderHandlers = {
-    onJumpIssueNumber: props.onJumpIssueNumber,
-    onJumpLocalId: props.onJumpLocalId,
+    onJumpItem: props.onJumpItem,
   };
 
   // Only render preview while Preview tab is active (zero work while typing)

@@ -6,6 +6,7 @@ import {
   formatItemNum,
   getItemUpdatedAt,
   orderProjectFields,
+  type ItemRef,
   type KnowledgeItem,
   type LabelRecord,
   type ProjectFieldRecord,
@@ -56,7 +57,7 @@ function buildMetaRows(
   return rows;
 }
 
-function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJump: (localId: string) => void): TemplateResult {
+function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJump: (ref: ItemRef) => void): TemplateResult {
   return html`
     <div class="bl-col">
       <div class="bl-h"><span>${title}</span><span class="counter">${items.length}</span></div>
@@ -65,9 +66,24 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   `;
 }
 
+type ReaderState = { kind: "none" } | { kind: "found" } | { kind: "loading"; ref: ItemRef } | { kind: "missing"; ref: ItemRef; configured: boolean };
+
 export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
-  const hasItem$ = slice(ui.selectedItem$, Boolean);
-  const jumpLocal = (id: string) => ui.selectItem(id, true);
+  const readerState$ = derive(
+    [ui.selectedItemRef$, ui.selectedItem$, ws.lockState$, ws.syncStatus$, ws.isConfigured$],
+    (ref, item, lock, sync, configured): ReaderState => {
+      if (item) return { kind: "found" };
+      if (!ref) return { kind: "none" };
+      if (lock !== "ready" || sync.phase === "pulling_meta" || sync.phase === "pulling_items") return { kind: "loading", ref };
+      return { kind: "missing", ref, configured };
+    },
+    (a, b) =>
+      a.kind === b.kind &&
+      ("ref" in a ? a.ref : null) === ("ref" in b ? b.ref : null) &&
+      ("configured" in a ? a.configured : false) === ("configured" in b ? b.configured : false),
+  );
+  const jumpRef = (ref: ItemRef) => ui.selectItem(ref, { resetFilters: true });
+  const jumpMarkdownRef = (ref: ItemRef) => void ui.jumpToItem(ref);
 
   const headerView$ = derive([ui.selectedItem$, ws.fields$, ws.views$, ui.activeView$, ws.projectUrl$], (item, fields, views, activeView, projectUrl) => {
     if (!item) return nothing;
@@ -143,41 +159,60 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
       body != null
         ? renderMarkdownBlocks(body, {
             draftTitles: draftTitles ?? undefined,
-            onJumpIssueNumber: (num) => void ui.jumpIssueNumber(num),
-            onJumpLocalId: jumpLocal,
+            onJumpItem: jumpMarkdownRef,
           })
         : nothing,
     ),
   );
 
   const backlinksView$ = ui.backlinks$.pipe(
-    map((b) => html`${renderBacklinkGroup("Outgoing", b.outgoing, jumpLocal)}${renderBacklinkGroup("Referenced By", b.incoming, jumpLocal)}`),
+    map((b) => html`${renderBacklinkGroup("Outgoing", b.outgoing, jumpRef)}${renderBacklinkGroup("Referenced By", b.incoming, jumpRef)}`),
   );
+
+  const mobileBackBtn = html`
+    <button type="button" class="btn btn-invisible mobile-back" data-sfx="none" @click=${ui.closeDetail}>${icon("arrow-left")}<span>Back</span></button>
+  `;
 
   return html`
     <div class="detail-reader-component">
       ${observe(
-        hasItem$.pipe(
-          map((has) =>
-            !has
-              ? html`<div class="reader-empty">Select an item.</div>`
-              : html`
-                  <button type="button" class="btn btn-invisible mobile-back" data-sfx="none" @click=${ui.closeDetail}>
-                    ${icon("arrow-left")}<span>Back</span>
-                  </button>
-                  ${observe(headerView$)}
-                  ${ConflictPanelComponent({ item$: ui.selectedItem$, fieldMap$: ws.fieldMap$, onResolve: (id, res) => void ws.resolveConflict(id, res) })}
-                  ${observe(errorView$)} ${observe(metaView$)}
-                  <div class="md-body">${observe(bodyView$)}</div>
-                  <div class="backlinks">${observe(backlinksView$)}</div>
-                  ${CommentThreadComponent({
-                    item$: ui.selectedItem$,
-                    ws,
-                    onJumpIssueNumber: (num) => void ui.jumpIssueNumber(num),
-                    onJumpLocalId: jumpLocal,
-                  })}
-                `,
-          ),
+        readerState$.pipe(
+          map((st) => {
+            if (st.kind === "none") return nothing;
+            if (st.kind === "loading" || st.kind === "missing") {
+              const isLocal = st.ref.startsWith("local:");
+              const msg =
+                st.kind === "loading"
+                  ? isLocal
+                    ? "Loading draft…"
+                    : `Loading #${st.ref}…`
+                  : isLocal
+                    ? "Local draft not found on this device."
+                    : `Item #${st.ref} not found in this workspace.`;
+              return html`
+                ${mobileBackBtn}
+                <div class="reader-empty">
+                  <p>${msg}</p>
+                  <div class="reader-empty-actions">
+                    ${st.kind === "missing" && st.configured ? html`<button type="button" class="btn btn-sm" @click=${() => void ui.syncNow()}>Sync now</button>` : nothing}
+                    <button type="button" class="btn btn-sm" data-sfx="none" @click=${ui.closeDetail}>Close</button>
+                  </div>
+                </div>
+              `;
+            }
+            return html`
+              ${mobileBackBtn} ${observe(headerView$)}
+              ${ConflictPanelComponent({ item$: ui.selectedItem$, fieldMap$: ws.fieldMap$, onResolve: (id, res) => void ws.resolveConflict(id, res) })}
+              ${observe(errorView$)} ${observe(metaView$)}
+              <div class="md-body">${observe(bodyView$)}</div>
+              <div class="backlinks">${observe(backlinksView$)}</div>
+              ${CommentThreadComponent({
+                item$: ui.selectedItem$,
+                ws,
+                onJumpItem: jumpMarkdownRef,
+              })}
+            `;
+          }),
         ),
       )}
     </div>

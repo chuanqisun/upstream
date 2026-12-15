@@ -3,16 +3,8 @@ import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
 import { combineLatest, map, Observable } from "rxjs";
 import { playSfx } from "../audio/sfx";
-import {
-  fieldKey,
-  formatFieldValue,
-  formatItemNum,
-  getItemUpdatedAt,
-  type KnowledgeItemSummary,
-  type LabelRecord,
-  type ProjectFieldRecord,
-} from "../domain/item";
-import type { SortDir, SortKey, SortState } from "../domain/view-filter";
+import { formatFieldValue, formatItemNum, getItemUpdatedAt, type KnowledgeItemSummary, type LabelRecord, type ProjectFieldRecord } from "../domain/item";
+import { fieldSortKey, type SortDir, type SortKey, type SortState } from "../domain/view-filter";
 import { component, derive, handleRovingKeyDown, icon, observe, onIntersect, syncRovingTabIndex, withEffect } from "../ui-kit";
 import "./master-table.component.css";
 import { formatFullTimestamp, renderFieldValue, renderItemStateIcon, renderLabelPill } from "./project-field";
@@ -150,7 +142,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
       ...columns.map((col, i) => ({
         cls: `col-f${i}`,
         label: col.name,
-        key: fieldKey(col.id),
+        key: fieldSortKey(col),
         defaultDir: (col.dataType === "NUMBER" || col.dataType === "DATE" ? "desc" : "asc") as SortDir,
         dataType: col.dataType,
       })),

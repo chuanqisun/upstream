@@ -1,20 +1,73 @@
 import { firstValueFrom } from "rxjs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalItem } from "../db/mutations";
 import { createNodeSqliteDb } from "../db/node-db";
 import type { DatabasePort } from "../db/port";
+import { itemRefFromItem } from "../domain/item";
 import { createMemoryMediaStore } from "../media/opfs-store";
 import { createUiStore } from "./ui-store";
 import { createWorkspaceStore } from "./workspace-store";
 
-describe("UiStore discriminated state machine", () => {
+const tick = (ms = 20) => new Promise<void>((r) => setTimeout(r, ms));
+const flushMicrotasks = () => Promise.resolve();
+
+function installMockBrowserUrl(initialSearch = "", pathname = "/upstream/") {
+  const stack = [`${pathname}${initialSearch}`];
+  let idx = 0;
+  const target = new EventTarget();
+  const cur = () => new URL(stack[idx], "http://local");
+
+  vi.stubGlobal("location", {
+    get pathname() {
+      return cur().pathname;
+    },
+    get search() {
+      return cur().search;
+    },
+    get hash() {
+      return cur().hash;
+    },
+  });
+  vi.stubGlobal("history", {
+    pushState(_s: unknown, _t: string, url: string) {
+      stack.splice(idx + 1, stack.length - idx - 1, url);
+      idx = stack.length - 1;
+    },
+    replaceState(_s: unknown, _t: string, url: string) {
+      stack[idx] = url;
+    },
+  });
+  vi.stubGlobal("window", {
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    matchMedia: () => ({ matches: false }),
+  });
+
+  return {
+    history: stack,
+    get search() {
+      return cur().search;
+    },
+    back() {
+      if (idx > 0) {
+        idx -= 1;
+        target.dispatchEvent(new Event("popstate"));
+      }
+    },
+  };
+}
+
+describe("UiStore URL-backed navigation and state transitions", () => {
   let db: DatabasePort;
 
   afterEach(async () => {
+    await flushMicrotasks();
+    vi.unstubAllGlobals();
     if (db) await db.close();
   });
 
-  it("manages detailPane$ transitions, userClosed persistence, j/k stepping, and lazy dialog state", async () => {
+  it("starts closed on bare /, manages push vs replace navigation, edit isolation, and close persistence", async () => {
+    const env = installMockBrowserUrl("");
     db = createNodeSqliteDb();
     const first = await createLocalItem(db, { title: "First", body: "", state: "OPEN", labels: [], fields: {} });
     const second = await createLocalItem(db, { title: "Second", body: "", state: "OPEN", labels: [], fields: {} });
@@ -24,34 +77,51 @@ describe("UiStore discriminated state machine", () => {
     const sub = ui.lifecycleEffect$.subscribe();
 
     try {
-      // Wait for reactive allItems$ -> auto-select first item
-      await new Promise((r) => setTimeout(r, 20));
-      const pane1 = await firstValueFrom(ui.detailPane$);
-      expect(pane1.mode).toBe("read");
-      const initialId = pane1.mode === "read" ? pane1.localId : "";
-      expect([first.localId, second.localId]).toContain(initialId);
+      await tick();
 
-      // Step selection moves to the other item
+      // Bare / starts closed with no auto-select
+      expect(await firstValueFrom(ui.isDetailOpen$)).toBe(false);
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBeNull();
+      expect(env.search).toBe("");
+      expect(env.history).toHaveLength(1);
+
+      // Explicit select pushes to history
+      const firstRef = itemRefFromItem(first);
+      const secondRef = itemRefFromItem(second);
+      ui.selectItem(firstRef);
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.isDetailOpen$)).toBe(true);
+      expect(await firstValueFrom(ui.selectedLocalId$)).toBe(first.localId);
+      expect(env.history).toHaveLength(2);
+
+      // j/k stepping uses replace (zero extra history entries)
       ui.stepSelection(1);
-      const pane2 = await firstValueFrom(ui.detailPane$);
-      expect(pane2.mode).toBe("read");
-      expect(pane2.mode === "read" && pane2.localId).not.toBe(initialId);
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.selectedLocalId$)).toBe(second.localId);
+      expect(env.history).toHaveLength(2);
 
-      // Edit -> Cancel returns to reading the same item
+      // Edit -> UpdateDraft -> Cancel performs zero history writes and preserves item URL
+      const historyBeforeEdit = [...env.history];
       const item = await firstValueFrom(ui.selectedItem$);
       ui.startEdit(item!);
-      expect((await firstValueFrom(ui.detailPane$)).mode).toBe("edit");
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(false);
+      ui.updateDraft((d) => ({ ...d, title: "Unsaved Title" }));
       ui.cancelForm();
-      expect((await firstValueFrom(ui.detailPane$)).mode).toBe("read");
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(true);
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe(secondRef);
+      expect(env.history).toEqual(historyBeforeEdit);
 
-      // Closing detail sets userClosed so subsequent list updates do not auto-reopen
+      // Closing detail pushes / and stays closed when new items arrive
       ui.closeDetail();
-      expect(await firstValueFrom(ui.detailPane$)).toEqual({ mode: "closed", userClosed: true });
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.isDetailOpen$)).toBe(false);
+      expect(env.search).toBe("");
       await createLocalItem(db, { title: "Third", body: "", state: "OPEN", labels: [], fields: {} });
-      await new Promise((r) => setTimeout(r, 20));
-      expect(await firstValueFrom(ui.detailPane$)).toEqual({ mode: "closed", userClosed: true });
+      await tick();
+      expect(await firstValueFrom(ui.isDetailOpen$)).toBe(false);
 
-      // Dialog visibility is purely declarative
+      // Dialog visibility remains declarative and off-URL
       expect(await firstValueFrom(ui.activeDialog$)).toBeNull();
       ui.openDialog("settings");
       expect(await firstValueFrom(ui.activeDialog$)).toBe("settings");
@@ -59,6 +129,129 @@ describe("UiStore discriminated state machine", () => {
       expect(await firstValueFrom(ui.activeDialog$)).toBeNull();
     } finally {
       sub.unsubscribe();
+      ws.dispose();
+    }
+  });
+
+  it("hydrates deep links synchronously, falls back on unknown views, promotes local drafts, and handles popstate", async () => {
+    const env = installMockBrowserUrl("?view=99&item=66");
+    db = createNodeSqliteDb();
+    await db.execBatch(
+      ["project_views"],
+      [
+        {
+          sql: "INSERT INTO project_views (id, number, name, layout, filter, visible_field_ids_json) VALUES (?, ?, ?, ?, ?, ?)",
+          params: ["V_2", 2, "Research", "TABLE_LAYOUT", "", "[]"],
+        },
+      ],
+    );
+    const synced = await createLocalItem(db, { title: "Synced Issue", body: "", state: "OPEN", labels: [], fields: {} });
+    await db.execBatch(["items"], [{ sql: "UPDATE items SET issue_number = 66, sync_status = 'synced' WHERE local_id = ?", params: [synced.localId] }]);
+    const archived = await createLocalItem(db, { title: "Archived Issue", body: "", state: "CLOSED", labels: [], fields: {} });
+    await db.execBatch(
+      ["items"],
+      [{ sql: "UPDATE items SET issue_number = 12, is_archived = 1, sync_status = 'synced' WHERE local_id = ?", params: [archived.localId] }],
+    );
+
+    const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore() });
+    const ui = createUiStore(ws);
+
+    // Synchronous hydration before lifecycleEffect$ / SQLite emits
+    expect(await firstValueFrom(ui.selectedItemRef$)).toBe("66");
+
+    const sub = ui.lifecycleEffect$.subscribe();
+    try {
+      await tick();
+      // Unknown ?view=99 gracefully falls back to All (null) without needing background cleanup timers
+      expect(await firstValueFrom(ui.activeView$)).toBeNull();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("66");
+      expect(await firstValueFrom(ui.selectedLocalId$)).toBe(synced.localId);
+      expect(env.history).toHaveLength(1);
+
+      // Select View 2 overwrites stale view=99 cleanly; create local draft and promote when issue_number arrives
+      ui.selectView(2);
+      await flushMicrotasks();
+      expect((await firstValueFrom(ui.activeView$))?.number).toBe(2);
+      expect(env.search).toBe("?view=2&item=66");
+      const histLenBeforeCreate = env.history.length;
+
+      ui.startCreate("Offline Draft");
+      await ui.commitForm();
+      await flushMicrotasks();
+      const draftRef = await firstValueFrom(ui.selectedItemRef$);
+      expect(draftRef?.startsWith("local:")).toBe(true);
+      expect(env.history).toHaveLength(histLenBeforeCreate + 1);
+      const draftLocalId = draftRef!.slice(6);
+
+      // Simulate outbox assigning issue_number = 67 -> promotes via replace (no extra history entry)
+      await db.execBatch(["items"], [{ sql: "UPDATE items SET issue_number = 67, sync_status = 'synced' WHERE local_id = ?", params: [draftLocalId] }]);
+      await tick();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("67");
+      expect(env.search).toBe("?view=2&item=67");
+      expect(env.history).toHaveLength(histLenBeforeCreate + 1);
+
+      // Multi-param resetFilters jump coalesces into 1 history entry; archived #12 resolves via DB fallback
+      const lenBeforeJump = env.history.length;
+      await ui.jumpToItem("12");
+      await tick();
+      expect(await firstValueFrom(ui.activeView$)).toBeNull();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("12");
+      expect((await firstValueFrom(ui.selectedItem$))?.isArchived).toBe(true);
+      expect(env.history).toHaveLength(lenBeforeJump + 1);
+
+      // Nonexistent prose #9999 jump is ignored
+      await ui.jumpToItem("9999");
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("12");
+
+      // Edit mode exits cleanly on browser Back and restores both view=2 and item=67
+      const curItem = await firstValueFrom(ui.selectedItem$);
+      ui.startEdit(curItem!);
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(false);
+      env.back();
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(true);
+      expect((await firstValueFrom(ui.activeView$))?.number).toBe(2);
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("67");
+    } finally {
+      sub.unsubscribe();
+      ws.dispose();
+    }
+  });
+
+  it("preserves missing ?item=999 without redirecting, allows immediate override, and resets on workspaceChanged while preserving demo", async () => {
+    const env = installMockBrowserUrl("?demo=true&item=999");
+    db = createNodeSqliteDb();
+    const existing = await createLocalItem(db, { title: "Real Item", body: "", state: "OPEN", labels: [], fields: {} });
+    await db.execBatch(["items"], [{ sql: "UPDATE items SET issue_number = 10, sync_status = 'synced' WHERE local_id = ?", params: [existing.localId] }]);
+
+    const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore() });
+    const ui = createUiStore(ws);
+    const sub = ui.lifecycleEffect$.subscribe();
+
+    try {
+      await tick();
+
+      // Missing item=999 stays in URL (no auto-redirect to #10)
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("999");
+      expect(await firstValueFrom(ui.selectedItem$)).toBeNull();
+      expect(env.search).toBe("?demo=true&item=999");
+
+      // Selecting #10 overrides immediately
+      ui.selectItem("10");
+      await flushMicrotasks();
+      expect(await firstValueFrom(ui.selectedLocalId$)).toBe(existing.localId);
+      expect(env.search).toBe("?demo=true&item=10");
+
+      // Destructive workspace wipe resets view/item via replace while preserving foreign demo=true
+      const lenBeforeWipe = env.history.length;
+      await ws.wipeLocalDatabase();
+      await tick();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBeNull();
+      expect(env.search).toBe("?demo=true");
+      expect(env.history).toHaveLength(lenBeforeWipe);
+    } finally {
+      sub.unsubscribe();
+      ws.dispose();
     }
   });
 
@@ -92,7 +285,7 @@ describe("UiStore discriminated state machine", () => {
     const sub = ui.lifecycleEffect$.subscribe();
 
     try {
-      await new Promise((r) => setTimeout(r, 20));
+      await tick();
       expect((await firstValueFrom(ui.list$)).totalCount).toBe(3);
 
       // Single selection
@@ -113,14 +306,89 @@ describe("UiStore discriminated state machine", () => {
       ui.clearPrimaryFilter();
       expect((await firstValueFrom(ui.list$)).totalCount).toBe(3);
 
-      // Selecting an item with resetFilters=true also clears multi-select filter
+      // Selecting an item with resetFilters clears multi-select filter
       ui.togglePrimaryFilter("Done");
       expect((await firstValueFrom(ui.list$)).items.map((i) => i.localId)).toEqual([done.localId]);
-      ui.selectItem(todo.localId, true);
+      ui.selectItem(itemRefFromItem(todo), { resetFilters: true });
       expect((await firstValueFrom(ui.primaryFilterValues$)).size).toBe(0);
       expect((await firstValueFrom(ui.list$)).totalCount).toBe(3);
     } finally {
       sub.unsubscribe();
+      ws.dispose();
+    }
+  });
+
+  it("persists human-readable sort in URL, carries sort across views, ignores unknown fields, and resets on workspace change", async () => {
+    const env = installMockBrowserUrl("?sort=status.asc");
+    db = createNodeSqliteDb();
+    await db.execBatch(
+      ["project_fields", "project_views"],
+      [
+        {
+          sql: "INSERT INTO project_fields (id, name, data_type, options_json) VALUES (?, ?, ?, ?)",
+          params: [
+            "F_STATUS",
+            "Status",
+            "SINGLE_SELECT",
+            JSON.stringify([
+              { id: "O_1", name: "Todo", color: "GREEN" },
+              { id: "O_2", name: "Done", color: "PURPLE" },
+            ]),
+          ],
+        },
+        {
+          sql: "INSERT INTO project_views (id, number, name, layout, filter, visible_field_ids_json) VALUES (?, ?, ?, ?, ?, ?)",
+          params: ["V_1", 1, "All Items", "TABLE_LAYOUT", "", "[]"],
+        },
+      ],
+    );
+
+    const done = await createLocalItem(db, { title: "Done Item", body: "", state: "OPEN", labels: [], fields: { F_STATUS: "Done" } });
+    const todo = await createLocalItem(db, { title: "Todo Item", body: "", state: "OPEN", labels: [], fields: { F_STATUS: "Todo" } });
+
+    const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore() });
+    const ui = createUiStore(ws);
+    const sub = ui.lifecycleEffect$.subscribe();
+
+    try {
+      await tick();
+
+      // Hydrates ?sort=status.asc synchronously and sorts Todo before Done
+      expect(await firstValueFrom(ui.sort$)).toEqual({ key: "status", dir: "asc" });
+      expect((await firstValueFrom(ui.list$)).items.map((i) => i.localId)).toEqual([todo.localId, done.localId]);
+
+      // Switching views carries sort across views
+      ui.selectView(1);
+      await flushMicrotasks();
+      expect(env.search).toBe("?sort=status.asc&view=1");
+      expect(await firstValueFrom(ui.sort$)).toEqual({ key: "status", dir: "asc" });
+
+      // Toggling cycles asc -> desc -> null using replaceState (no extra history entries)
+      const histLen = env.history.length;
+      ui.toggleSort("status", "asc");
+      await flushMicrotasks();
+      expect(env.search).toBe("?sort=status.desc&view=1");
+      expect((await firstValueFrom(ui.list$)).items.map((i) => i.localId)).toEqual([done.localId, todo.localId]);
+      expect(env.history).toHaveLength(histLen);
+
+      ui.toggleSort("status", "asc");
+      await flushMicrotasks();
+      expect(env.search).toBe("?view=1");
+      expect(await firstValueFrom(ui.sort$)).toBeNull();
+
+      // Unknown field sort is gracefully ignored at read time and resets cleanly on destructive workspace wipe
+      ui.toggleSort("bogus-field", "asc");
+      await flushMicrotasks();
+      expect(env.search).toBe("?view=1&sort=bogus-field.asc");
+      expect((await firstValueFrom(ui.list$)).totalCount).toBe(2);
+
+      await ws.wipeLocalDatabase();
+      await tick();
+      expect(await firstValueFrom(ui.sort$)).toBeNull();
+      expect(env.search).toBe("");
+    } finally {
+      sub.unsubscribe();
+      ws.dispose();
     }
   });
 });

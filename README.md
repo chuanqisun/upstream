@@ -8,7 +8,7 @@ GitHub Projects is a great database trapped behind a painfully slow UI. **Upstre
 
 No backend server. No hosted sync service. Authenticate with GitHub PAT.
 
-Try the [live demo](https://chuanqisun.github.io/upstream/?demo=true).
+Try the [live demo](https://chuanqisun.github.io/upstream/?demo=true&item=66).
 
 ---
 
