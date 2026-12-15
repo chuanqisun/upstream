@@ -15,6 +15,6 @@ export {
   type PillSpec,
 } from "./primitives";
 export { createAsyncTask, derive, slice, type AsyncTask, type AsyncTaskState } from "./state";
-export { handleRovingKeyDown, syncRovingTabIndex } from "./roving";
+export { roving } from "./roving";
 export { createUrlParam, type UrlCodec, type UrlParamSubject, type UrlWriteMode } from "./url-param";
 export { UpSplitPaneElement, type ResizeEventDetail } from "./up-split-pane";

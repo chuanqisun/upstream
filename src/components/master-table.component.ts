@@ -2,10 +2,9 @@ import { html, nothing } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
 import { combineLatest, map, Observable } from "rxjs";
-import { playSfx } from "../audio/sfx";
 import { formatFieldValue, formatItemNum, getItemUpdatedAt, type KnowledgeItemSummary, type LabelRecord, type ProjectFieldRecord } from "../domain/item";
 import { fieldSortKey, type SortDir, type SortKey, type SortState } from "../domain/view-filter";
-import { component, derive, handleRovingKeyDown, icon, observe, onIntersect, syncRovingTabIndex, withEffect } from "../ui-kit";
+import { component, derive, icon, observe, onIntersect, roving, withEffect } from "../ui-kit";
 import "./master-table.component.css";
 import { formatFullTimestamp, renderFieldValue, renderItemStateIcon, renderLabelPill } from "./project-field";
 
@@ -52,7 +51,6 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   let rootEl: HTMLElement | null = null;
   let tbodyEl: HTMLElement | null = null;
   let activeSelectionId: string | null = null;
-  let activeHeadKey: SortKey = "num";
 
   const activeSelectedId$ = derive([props.selectedLocalId$, props.isDetailReadMode$], (id, isRead) => (isRead ? id : null));
   const activeDescendant$ = derive([activeSelectedId$, props.list$], (id, { items }) => (id && items.some((it) => it.localId === id) ? `row-${id}` : nothing));
@@ -68,23 +66,6 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
       target.setAttribute("aria-selected", "true");
       if (scrollIntoView) target.scrollIntoView({ block: "nearest" });
     }
-  }
-
-  const onHeadKeyDown = (e: KeyboardEvent) => {
-    handleRovingKeyDown<HTMLButtonElement>(e, ".sort-btn", {
-      syncTabIndex: true,
-      onMove: (target) => {
-        if (target.dataset.sortKey) activeHeadKey = target.dataset.sortKey as SortKey;
-        playSfx("nav");
-      },
-    });
-  };
-
-  function onHeadFocusIn(e: FocusEvent): void {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(".sort-btn");
-    if (!btn?.dataset.sortKey) return;
-    activeHeadKey = btn.dataset.sortKey as SortKey;
-    syncRovingTabIndex(e.currentTarget as HTMLElement, ".sort-btn", btn);
   }
 
   function onBodyKeyDown(e: KeyboardEvent): void {
@@ -106,7 +87,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
     }
   }
 
-  function renderHeaderCell(cls: string, label: string, key: SortKey, defaultDir: SortDir, sort: SortState | null, isTabStop: boolean, dataType?: string) {
+  function renderHeaderCell(cls: string, label: string, key: SortKey, defaultDir: SortDir, sort: SortState | null, dataType?: string) {
     const active = sort?.key === key;
     const ariaSort = active ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
     return html`
@@ -114,8 +95,6 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
         <button
           type="button"
           class="sort-btn"
-          data-sort-key=${key}
-          tabindex=${isTabStop ? "0" : "-1"}
           @click=${() => {
             if (rootEl) rootEl.scrollTop = 0;
             props.onToggleSort(key, defaultDir);
@@ -148,10 +127,9 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
       })),
       { cls: "col-updated", label: "Updated", key: "updated", defaultDir: "desc" },
     ];
-    const stopKey: SortKey = specs.some((s) => s.key === activeHeadKey) ? activeHeadKey : "num";
     return html`
-      <tr>
-        ${specs.map((s) => renderHeaderCell(s.cls, s.label, s.key, s.defaultDir, sort, s.key === stopKey, s.dataType))}
+      <tr ${roving(".sort-btn")}>
+        ${specs.map((s) => renderHeaderCell(s.cls, s.label, s.key, s.defaultDir, sort, s.dataType))}
       </tr>
     `;
   });
@@ -226,7 +204,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
           `
         : html`
             <table>
-              <thead @keydown=${onHeadKeyDown} @focusin=${onHeadFocusIn}>
+              <thead>
                 ${observe(headView$)}
               </thead>
               <tbody

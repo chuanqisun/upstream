@@ -109,9 +109,6 @@ export class UpMarkdownEditorElement extends BaseElement {
       const len = this._value.length;
       const initialSelection =
         hadFocus && stub ? { anchor: Math.min(stub.selectionStart ?? len, len), head: Math.min(stub.selectionEnd ?? len, len) } : undefined;
-      stub?.remove();
-      this.stubEl = null;
-
       this.handle?.destroy();
       this.handle = mountMarkdownEditor(this, {
         initialValue: this._value,
@@ -128,6 +125,8 @@ export class UpMarkdownEditorElement extends BaseElement {
         onSubmit: () => this.dispatchEvent(new CustomEvent("editor-submit", { bubbles: true })),
       });
       if (hadFocus) this.handle.focus();
+      stub?.remove();
+      this.stubEl = null;
     });
   }
 

@@ -2,7 +2,7 @@ import { html, nothing } from "lit";
 import { map, type Observable } from "rxjs";
 import { playSfx } from "../audio/sfx";
 import type { ProjectFieldRecord, ProjectViewRecord } from "../domain/item";
-import { boldStable, component, handleRovingKeyDown, icon, observe, slice, type UrlWriteMode } from "../ui-kit";
+import { boldStable, component, icon, observe, roving, slice, type UrlWriteMode } from "../ui-kit";
 import "./facetbar.component.css";
 import { optionColorCss } from "./project-field";
 
@@ -38,18 +38,6 @@ function onViewsWheel(e: WheelEvent): void {
 }
 
 export const FacetbarComponent = component((props: FacetbarProps) => {
-  const onViewsKeyDown = (e: KeyboardEvent) => {
-    handleRovingKeyDown<HTMLButtonElement>(e, '[role="tab"]', {
-      scrollIntoView: true,
-      onMove: (target) => {
-        const raw = target.dataset.viewNum;
-        if (raw === undefined) return;
-        props.onSelectView(raw === "" ? null : Number(raw), "replace");
-        playSfx("nav");
-      },
-    });
-  };
-
   const tabsView$ = props.views$.pipe(
     map((views) => {
       const tabs = [
@@ -138,7 +126,24 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
 
   return html`
     <nav class="facetbar-component" aria-label="Views">
-      <div class="views" role="tablist" aria-label="Views" @wheel=${onViewsWheel} @keydown=${onViewsKeyDown}>${observe(tabsView$)}</div>
+      <div
+        class="views"
+        role="tablist"
+        aria-label="Views"
+        @wheel=${onViewsWheel}
+        ${roving('[role="tab"]', {
+          syncTabIndex: false,
+          scrollIntoView: true,
+          onMove: (target) => {
+            const raw = target.dataset.viewNum;
+            if (raw === undefined) return;
+            props.onSelectView(raw === "" ? null : Number(raw), "replace");
+            playSfx("nav");
+          },
+        })}
+      >
+        ${observe(tabsView$)}
+      </div>
       <div class="facet-right">${observe(primaryFilterView$)}</div>
     </nav>
   `;

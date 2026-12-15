@@ -123,6 +123,7 @@
       &:focus {
         border-color: var(--fgColor-accent);
         outline: 1px solid var(--fgColor-accent);
+        outline-offset: 0;
       }
     }
   }

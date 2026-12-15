@@ -6,7 +6,7 @@
 import { onShadowRootConnect } from "../ui-kit";
 export type { ResizeEventDetail } from "../ui-kit";
 
-export type SfxCue = "hover" | "nav" | "click" | "toggle_on" | "toggle_off" | "open" | "close" | "save" | "sync" | "error" | "wake";
+export type SfxCue = "hover" | "focus" | "nav" | "click" | "toggle_on" | "toggle_off" | "open" | "close" | "save" | "sync" | "error" | "wake";
 export type SfxClickPhase = "press" | "release" | "tap";
 
 type EngineModule = typeof import("./engine");

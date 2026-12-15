@@ -1,5 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { icon } from "./icon";
+import { roving } from "./roving";
 
 export function boldStable(text: string): TemplateResult {
   return html`<span class="bold-stable" data-text=${text}><span>${text}</span></span>`;
@@ -23,10 +24,11 @@ export function renderPillPicker(opts: {
   options: readonly PillPickerOption[];
   selected: ReadonlySet<string>;
   onToggle: (value: string) => void;
+  ariaLabel?: string;
 }): TemplateResult | typeof nothing {
   if (opts.options.length === 0) return nothing;
   return html`
-    <div class="pill-picker">
+    <div class="pill-picker" role="group" aria-label=${opts.ariaLabel ?? nothing} ${roving("button")}>
       ${opts.options.map((opt) => {
         const isSelected = opts.selected.has(opt.value);
         return html`

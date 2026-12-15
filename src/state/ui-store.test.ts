@@ -306,12 +306,27 @@ describe("UiStore URL-backed navigation and state transitions", () => {
       ui.clearPrimaryFilter();
       expect((await firstValueFrom(ui.list$)).totalCount).toBe(3);
 
-      // Selecting an item with resetFilters clears multi-select filter
+      // Selecting an item with resetFilters clears multi-select filter and optionally focuses detail pane
+      let detailFocused = false;
+      const fakeEditBtn = {
+        getClientRects: () => [{}],
+        focus: () => {
+          detailFocused = true;
+        },
+      };
+      vi.stubGlobal("document", {
+        documentElement: { dataset: {} },
+        getElementById: (id: string) => (id === "detail-pane" ? { querySelectorAll: () => [fakeEditBtn] } : null),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      });
       ui.togglePrimaryFilter("Done");
       expect((await firstValueFrom(ui.list$)).items.map((i) => i.localId)).toEqual([done.localId]);
-      ui.selectItem(itemRefFromItem(todo), { resetFilters: true });
+      ui.selectItem(itemRefFromItem(todo), { resetFilters: true, focusDetail: true });
+      await flushMicrotasks();
       expect((await firstValueFrom(ui.primaryFilterValues$)).size).toBe(0);
       expect((await firstValueFrom(ui.list$)).totalCount).toBe(3);
+      expect(detailFocused).toBe(true);
     } finally {
       sub.unsubscribe();
       ws.dispose();

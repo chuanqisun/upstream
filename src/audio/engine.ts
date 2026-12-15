@@ -68,6 +68,8 @@ interface GlassOpts {
 
 const HOVER_COOLDOWN_MS = 80;
 const HOVER_SCROLL_SUPPRESS_MS = 160;
+const FOCUS_COOLDOWN_MS = 55;
+const FOCUS_TRANSITION_SUPPRESS_MS = 30;
 const SCROLL_STEP_PX = 36;
 const SCROLL_MIN_MS = 32;
 const SCROLL_EDGE_RESET_PX = 16;
@@ -78,6 +80,7 @@ const WAKE_COOLDOWN_MS = 400;
 const HOVER_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id],summary,.filter-opt,.qm-opt,select:not(:disabled),.divider";
 const CLICK_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id]";
 const DECLARATIVE_CUES: ReadonlySet<string> = new Set<SfxCue>(["open", "close", "save", "toggle_on", "toggle_off", "nav", "sync", "error"]);
+const TRANSITION_CUES: ReadonlySet<SfxCue> = new Set(["nav", "click", "open", "close", "save", "wake"]);
 
 let bus: AudioBus | null = null;
 let unlocked = false;
@@ -85,6 +88,8 @@ let docAc: AbortController | null = null;
 const shadowAcs = new Map<ShadowRoot, AbortController>();
 
 let lastHoverAt = 0;
+let lastFocusAt = -Infinity;
+let lastTransitionAt = -Infinity;
 let lastScrollAt = 0;
 let scrollArmedUntil = 0;
 let draggingScrollbarEl: HTMLElement | null = null;
@@ -118,6 +123,8 @@ export function deactivate(): void {
   shadowAcs.clear();
   draggingScrollbarEl = null;
   hoveredEl = null;
+  lastFocusAt = -Infinity;
+  lastTransitionAt = -Infinity;
   if (idleSuspendTimer) {
     clearTimeout(idleSuspendTimer);
     idleSuspendTimer = null;
@@ -275,6 +282,19 @@ function attachDoc(doc: Document): void {
     },
     cap,
   );
+  doc.addEventListener(
+    "focusin",
+    (e: FocusEvent) => {
+      const el = e.composedPath()[0];
+      if (!(el instanceof Element) || !el.matches(":focus-visible")) return;
+      const editorHost = el.closest("up-markdown-editor");
+      if (editorHost && e.relatedTarget instanceof Element && e.relatedTarget.closest("up-markdown-editor") === editorHost) return;
+      queueMicrotask(() => {
+        if (!ac.signal.aborted && performance.now() - lastTransitionAt >= FOCUS_TRANSITION_SUPPRESS_MS) playSfx("focus");
+      });
+    },
+    cap,
+  );
   doc.addEventListener("up-resize", (e: Event) => handleResizeEvent((e as CustomEvent<ResizeEventDetail>).detail), cap);
 
   let wasHidden = doc.visibilityState === "hidden";
@@ -294,6 +314,7 @@ function attachDoc(doc: Document): void {
       const now = performance.now();
       if (now - lastWakeAt < WAKE_COOLDOWN_MS) return;
       lastWakeAt = now;
+      lastTransitionAt = now;
 
       const a = ensureAudio();
       if (!a) return;
@@ -448,11 +469,16 @@ function findMatchingElement(path: EventTarget[], selector: string): Element | n
 // =========================================================================
 
 export function playSfx(cue: SfxCue, phase?: SfxClickPhase): void {
-  if (!unlocked && (cue === "hover" || cue === "sync" || cue === "error" || cue === "wake")) return;
+  if (TRANSITION_CUES.has(cue)) lastTransitionAt = performance.now();
+  if (!unlocked && (cue === "hover" || cue === "focus" || cue === "sync" || cue === "error" || cue === "wake")) return;
   if (cue === "hover") {
     const now = performance.now();
     if (now - lastHoverAt < HOVER_COOLDOWN_MS) return;
     lastHoverAt = now;
+  } else if (cue === "focus") {
+    const now = performance.now();
+    if (now - lastFocusAt < FOCUS_COOLDOWN_MS) return;
+    lastFocusAt = now;
   }
   const a = ensureAudio();
   if (!a) return;
@@ -469,6 +495,13 @@ export function playSfx(cue: SfxCue, phase?: SfxClickPhase): void {
         { pitchVar: 0.01, chamber: 0 },
       );
       playAir(a, { fStart: 3200, q: 3.0, amp: 0.022, attack: 0.0007, dur: 0.003, chamber: 0 });
+      return;
+
+    case "focus":
+      // Unified Micro-Tap — crisp dry Cmaj9 detent for every :focus-visible
+      playSub(a, { fStart: 146.83, fEnd: 110.0, dur: 0.014, amp: 0.05, attack: 0.0015, sat: false, chamber: 0.02 });
+      playAir(a, { fStart: 2400, q: 2.8, amp: 0.024, attack: 0.0008, dur: 0.0035, chamber: 0.02 });
+      playModal(a, [[783.99, 0.022, 0.011]], { pitchVar: 0.01, chamber: 0.03 });
       return;
 
     case "nav":

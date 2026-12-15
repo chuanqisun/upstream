@@ -84,7 +84,7 @@ describe("Local Web Audio SFX engine", () => {
       setSfxEnabled(true);
       expect(isSfxEnabled()).toBe(true);
 
-      const cues: SfxCue[] = ["hover", "nav", "click", "toggle_on", "toggle_off", "open", "close", "save", "sync", "error", "wake"];
+      const cues: SfxCue[] = ["hover", "focus", "nav", "click", "toggle_on", "toggle_off", "open", "close", "save", "sync", "error", "wake"];
       for (const cue of cues) {
         expect(() => playSfx(cue)).not.toThrow();
       }
@@ -152,5 +152,104 @@ describe("Local Web Audio SFX engine", () => {
     emitVis("visible");
     await Promise.resolve();
     expect(audio.oscCount).toBe(playedAfterFirstWake);
+  });
+
+  it("plays focus SFX on :focus-visible, ignores non-visible & editor handoffs, and coalesces with foreground transitions", async () => {
+    vi.resetModules();
+    const freshEngine = await import("./engine");
+    const audio = createMockAudioContext();
+    audio.setState("running");
+
+    class MockElement {
+      visible: boolean;
+      editorHost: MockElement | null;
+      constructor(visible: boolean, editorHost: MockElement | null = null) {
+        this.visible = visible;
+        this.editorHost = editorHost;
+      }
+      matches(sel: string) {
+        return sel === ":focus-visible" && this.visible;
+      }
+      closest(sel: string) {
+        return sel === "up-markdown-editor" ? this.editorHost : null;
+      }
+    }
+
+    vi.stubGlobal("window", { AudioContext: audio.MockAudioContext });
+    vi.stubGlobal("Element", MockElement);
+
+    let nowMs = 1000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+
+    try {
+      const docTarget = new EventTarget();
+      const docElTarget = new EventTarget();
+      Object.defineProperties(docTarget, {
+        visibilityState: { value: "visible" },
+        documentElement: { value: docElTarget },
+      });
+      freshEngine.activate(docTarget as unknown as Document, new Set(), true);
+
+      const emitFocusIn = (el: MockElement, relatedTarget: MockElement | null = null) => {
+        const ev = new Event("focusin");
+        Object.defineProperties(ev, {
+          composedPath: { value: () => [el] },
+          relatedTarget: { value: relatedTarget },
+        });
+        docTarget.dispatchEvent(ev);
+      };
+
+      // 1. :focus-visible element plays Unified Micro-Tap (sub + modal = 2 oscillators)
+      emitFocusIn(new MockElement(true));
+      await Promise.resolve();
+      const afterFirstFocus = audio.oscCount;
+      expect(afterFirstFocus).toBeGreaterThan(0);
+
+      // 2. Non-:focus-visible (pointer click on button/pill) stays silent
+      nowMs += 200;
+      emitFocusIn(new MockElement(false));
+      await Promise.resolve();
+      expect(audio.oscCount).toBe(afterFirstFocus);
+
+      // 3. Internal stub -> CodeMirror handoff within same up-markdown-editor stays silent
+      nowMs += 200;
+      const host = new MockElement(false);
+      emitFocusIn(new MockElement(true, host), new MockElement(true, host));
+      await Promise.resolve();
+      expect(audio.oscCount).toBe(afterFirstFocus);
+
+      // 4. Synchronous foreground transition (e.g., Omnibox @focus -> open) cancels queued focus microtask
+      nowMs += 200;
+      emitFocusIn(new MockElement(true));
+      freshEngine.playSfx("open");
+      const afterOpen = audio.oscCount;
+      await Promise.resolve();
+      expect(audio.oscCount).toBe(afterOpen);
+
+      // 5. Focus immediately after a foreground transition (e.g., roving nav / auto-focus after open) is coalesced
+      nowMs += 10;
+      emitFocusIn(new MockElement(true));
+      await Promise.resolve();
+      expect(audio.oscCount).toBe(afterOpen);
+
+      // 6. Pill toggle_on does NOT block immediate arrow-key focus to the next pill
+      nowMs += 100;
+      freshEngine.playSfx("toggle_on");
+      const afterToggle = audio.oscCount;
+      nowMs += 10;
+      emitFocusIn(new MockElement(true));
+      await Promise.resolve();
+      expect(audio.oscCount).toBeGreaterThan(afterToggle);
+
+      // 7. Cooldown throttles rapid held-Tab auto-repeat bursts
+      const afterBurstStart = audio.oscCount;
+      nowMs += 15;
+      emitFocusIn(new MockElement(true));
+      await Promise.resolve();
+      expect(audio.oscCount).toBe(afterBurstStart);
+    } finally {
+      freshEngine.deactivate();
+      nowSpy.mockRestore();
+    }
   });
 });

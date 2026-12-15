@@ -38,11 +38,6 @@
     background: var(--control-bgColor-active);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--fgColor-accent);
-    outline-offset: -1px;
-  }
-
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -125,6 +120,9 @@
 /* Dynamic GitHub label & ProjectV2 option pill with perceptual OKLCH contrast clamping */
 .gh-label {
   --c: var(--fgColor-muted);
+  --pill-bg-a: 0.18;
+  --pill-bd-a: 0.44;
+  --pill-fg-a: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -137,9 +135,9 @@
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  background: oklch(from var(--c) clamp(0.54, l, 0.76) min(c, 0.16) h / 0.18);
-  border: 1px solid oklch(from var(--c) clamp(0.6, l, 0.8) min(c, 0.16) h / 0.44);
-  color: oklch(from var(--c) clamp(0.76, l, 0.88) min(c, 0.16) h);
+  background: oklch(from var(--c) clamp(0.54, l, 0.76) min(c, 0.16) h / var(--pill-bg-a));
+  border: 1px solid oklch(from var(--c) clamp(0.6, l, 0.8) min(c, 0.16) h / var(--pill-bd-a));
+  color: oklch(from var(--c) clamp(0.76, l, 0.88) min(c, 0.16) h / var(--pill-fg-a));
 
   & .dot {
     width: 6px;
@@ -159,10 +157,12 @@
   }
 }
 
-:root[data-color-mode="light"] .gh-label {
-  background: oklch(from var(--c) clamp(0.52, l, 0.78) min(c, 0.15) h / 0.13);
-  border-color: oklch(from var(--c) clamp(0.46, l, 0.68) min(c, 0.16) h / 0.36);
-  color: oklch(from var(--c) clamp(0.32, l, 0.44) min(c, 0.17) h);
+:where(:root[data-color-mode="light"]) .gh-label {
+  --pill-bg-a: 0.13;
+  --pill-bd-a: 0.36;
+  background: oklch(from var(--c) clamp(0.52, l, 0.78) min(c, 0.15) h / var(--pill-bg-a));
+  border-color: oklch(from var(--c) clamp(0.46, l, 0.68) min(c, 0.16) h / var(--pill-bd-a));
+  color: oklch(from var(--c) clamp(0.32, l, 0.44) min(c, 0.17) h / var(--pill-fg-a));
 
   & .dot {
     background: oklch(from var(--c) clamp(0.46, l, 0.62) min(c, 0.18) h);
@@ -324,6 +324,7 @@
     &:focus {
       border-color: var(--fgColor-accent);
       outline: 1px solid var(--fgColor-accent);
+      outline-offset: 0;
     }
   }
 
@@ -345,25 +346,30 @@
 .pill-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 
   & button.gh-label {
+    --pill-bg-a: 0.07;
+    --pill-bd-a: 0.26;
+    --pill-fg-a: 0.78;
     cursor: pointer;
-    opacity: 0.78;
 
     &:hover {
-      opacity: 1;
+      --pill-bg-a: 0.14;
+      --pill-bd-a: 0.46;
+      --pill-fg-a: 1;
     }
 
     &:active {
-      opacity: 0.82;
-      background: oklch(from var(--c) clamp(0.54, l, 0.76) min(c, 0.16) h / 0.28);
+      --pill-bg-a: 0.24;
+      --pill-bd-a: 0.65;
+      --pill-fg-a: 0.9;
     }
 
     &[aria-pressed="true"] {
-      opacity: 1;
-      border-color: var(--fgColor-accent);
-      outline: 1px solid var(--fgColor-accent);
+      --pill-bg-a: 0.28;
+      --pill-bd-a: 0.9;
+      --pill-fg-a: 1;
       font-weight: 600;
     }
   }
@@ -466,6 +472,7 @@
     &:focus {
       border-color: var(--fgColor-danger);
       outline: 1px solid var(--fgColor-danger);
+      outline-offset: 0;
     }
   }
 }
@@ -503,6 +510,7 @@ up-markdown-editor {
     &:focus {
       border-color: var(--fgColor-accent);
       outline: 1px solid var(--fgColor-accent);
+      outline-offset: 0;
     }
   }
 }

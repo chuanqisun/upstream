@@ -3,7 +3,7 @@ import { BehaviorSubject, firstValueFrom } from "rxjs";
 import { describe, expect, it } from "vitest";
 import { component } from "./component";
 import { activeManagedShadowCount, connectManagedShadow, disconnectManagedShadow, onShadowRootConnect } from "./element";
-import { handleRovingKeyDown } from "./roving";
+import { handleRovingKeyDown, syncRovingTabStop } from "./roving";
 import { createAsyncTask, derive, slice } from "./state";
 
 describe("ui-kit reactive state primitives", () => {
@@ -161,5 +161,69 @@ describe("ui-kit reactive state primitives", () => {
     expect(fire("Home", 2)).toEqual({ prevented: true, targetId: "a", moved: ["a"] });
     expect(fire("End", 0)).toEqual({ prevented: true, targetId: "c", moved: ["c"] });
     expect(fire("ArrowDown", 0)).toEqual({ prevented: false, targetId: null, moved: [] });
+
+    // Skips hidden items (e.g. display:none responsive table columns)
+    const visItems = [
+      Object.assign(makeBtn("v1", 0), { getClientRects: () => [{}] }),
+      Object.assign(makeBtn("hidden", -1), { getClientRects: () => [] }),
+      Object.assign(makeBtn("v2", -1), { getClientRects: () => [{}] }),
+    ];
+    const visContainer = { querySelectorAll: () => visItems } as unknown as HTMLElement;
+    const visEv = {
+      key: "ArrowRight",
+      currentTarget: visContainer,
+      target: visItems[0],
+      preventDefault: () => {},
+    } as unknown as KeyboardEvent;
+    const visTarget = handleRovingKeyDown(visEv, "button", { syncTabIndex: true });
+    expect((visTarget as unknown as { id: string } | null)?.id).toBe("v2");
+    expect(visItems.map((i) => i.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
+  it("syncRovingTabStop picks pressed/selected pill initially, preserves active stop, falls back on removal, and avoids redundant writes", () => {
+    const makePill = (id: string, pressed = false) => {
+      let attr: string | null = null;
+      let writes = 0;
+      return {
+        id,
+        get writes() {
+          return writes;
+        },
+        getAttribute: (name: string) => (name === "tabindex" ? attr : null),
+        matches: (sel: string) => pressed && sel.includes("aria-pressed"),
+        get tabIndex() {
+          return attr == null ? 0 : Number(attr);
+        },
+        set tabIndex(v: number) {
+          writes += 1;
+          attr = String(v);
+        },
+      };
+    };
+
+    const pills = [makePill("a"), makePill("b", true), makePill("c")];
+    const container = { querySelectorAll: () => pills } as unknown as HTMLElement;
+
+    // 1. Initial sync prefers aria-pressed="true" pill
+    expect((syncRovingTabStop(container, "button") as unknown as { id: string }).id).toBe("b");
+    expect(pills.map((p) => p.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+
+    // 2. Repeated sync with no change performs zero DOM writes
+    const writesBefore = pills.map((p) => p.writes);
+    expect((syncRovingTabStop(container, "button") as unknown as { id: string }).id).toBe("b");
+    expect(pills.map((p) => p.writes)).toEqual(writesBefore);
+
+    // 3. New option appended preserves current active stop and sets only the new option to -1
+    pills[1].tabIndex = -1;
+    pills[2].tabIndex = 0;
+    const added = makePill("d");
+    pills.push(added);
+    expect((syncRovingTabStop(container, "button") as unknown as { id: string }).id).toBe("c");
+    expect(pills.map((p) => p.getAttribute("tabindex"))).toEqual(["-1", "-1", "0", "-1"]);
+
+    // 4. Removing active stop gracefully falls back to pressed item (or first item)
+    pills.splice(2, 1);
+    expect((syncRovingTabStop(container, "button") as unknown as { id: string }).id).toBe("b");
+    expect(pills.map((p) => p.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
   });
 });

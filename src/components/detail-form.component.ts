@@ -86,12 +86,13 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
   const sessionStart$ = slice(
     ui.activeFormSession$,
     (s) => s,
-    (a, b) => a.mode === b.mode && a.editingLocalId === b.editingLocalId,
+    (a, b) => a.id === b.id,
   );
 
   const labelsView$ = derive([ws.labels$, ws.labelMap$, draftLabels$], (repoLabels, labelMap, draftLabels) => {
     const names = [...new Set([...repoLabels.map((l) => l.name), ...draftLabels])];
     return renderPillPicker({
+      ariaLabel: "Labels",
       options: names.map((name) => ({ value: name.toLowerCase(), label: name, color: labelColorCss(labelMap.get(name.toLowerCase())?.color), dot: true })),
       selected: new Set(draftLabels.map((l) => l.toLowerCase())),
       onToggle: (lower) => toggleLabel(names.find((n) => n.toLowerCase() === lower) ?? lower),

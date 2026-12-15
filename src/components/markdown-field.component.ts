@@ -6,7 +6,7 @@ import type { ItemRef } from "../domain/item";
 import "../editor/markdown-editor.element";
 import type { UpMarkdownEditorElement } from "../editor/markdown-editor.element";
 import type { WorkspaceStore } from "../state/workspace-store";
-import { component, handleRovingKeyDown, observe, slice, withEffect } from "../ui-kit";
+import { component, observe, roving, slice, withEffect } from "../ui-kit";
 import "./markdown-field.component.css";
 import { renderMarkdownBlocks, type MarkdownRenderHandlers } from "./markdown-view";
 
@@ -42,17 +42,6 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
     if (next === "write" && focusEditor) queueMicrotask(() => editorEl?.focus());
   };
 
-  const onTabKeyDown = (e: KeyboardEvent) => {
-    handleRovingKeyDown<HTMLButtonElement>(e, '[role="tab"]', {
-      onMove: (target) => {
-        const next = target.dataset.mode as MarkdownFieldMode | undefined;
-        if (!next) return;
-        setMode(next);
-        playSfx("nav");
-      },
-    });
-  };
-
   const onRootKeyDown = (e: KeyboardEvent) => {
     if (mode$.value === "preview" && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -84,7 +73,20 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
 
   const template = html`
     <div class="markdown-field-component" data-mode=${observe(mode$)} @keydown=${onRootKeyDown}>
-      <div class="mf-head" role="tablist" aria-label="Editor mode" @keydown=${onTabKeyDown}>
+      <div
+        class="mf-head"
+        role="tablist"
+        aria-label="Editor mode"
+        ${roving('[role="tab"]', {
+          syncTabIndex: false,
+          onMove: (target) => {
+            const next = target.dataset.mode as MarkdownFieldMode | undefined;
+            if (!next) return;
+            setMode(next);
+            playSfx("nav");
+          },
+        })}
+      >
         ${TABS.map((t) => {
           const active$ = slice(mode$, (m) => m === t.mode);
           return html`

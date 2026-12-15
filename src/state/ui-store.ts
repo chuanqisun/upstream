@@ -33,7 +33,7 @@ const INITIAL_LIMIT = 60;
 const PAGE_INCREMENT = 60;
 const POS_INT_RE = /^[1-9]\d{0,9}$/;
 const ITEM_REF_RE = /^(?:[1-9]\d{0,9}|local:[A-Za-z0-9_-]{1,64})$/;
-const FOCUSABLE_SEL = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE_SEL = ':is(a[href],[tabindex],:is(button,input,select,textarea):not(:disabled)):not([tabindex="-1"])';
 
 const viewCodec: UrlCodec<number | null> = {
   decode(raw) {
@@ -59,6 +59,7 @@ export type DialogName = "settings" | "preview" | null;
 export type SyncPulseKind = "synced" | "error" | null;
 
 export interface DetailFormSession {
+  id: number;
   mode: "create" | "edit";
   editingLocalId: string | null;
   draft: ItemDraft;
@@ -87,6 +88,7 @@ export function createUiStore(workspace: WorkspaceStore) {
   let latestActiveView: ProjectViewRecord | null = null;
   let latestFields: ProjectFieldRecord[] = [];
   let latestLabels: LabelRecord[] = [];
+  let formSessionSeq = 0;
   let manualSyncRequested = false;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -148,7 +150,7 @@ export function createUiStore(workspace: WorkspaceStore) {
     if (resetPage) rowLimit$.next(INITIAL_LIMIT);
   }
 
-  function selectItem(ref: ItemRef, opts?: { resetFilters?: boolean; mode?: UrlWriteMode }): void {
+  function selectItem(ref: ItemRef, opts?: { resetFilters?: boolean; mode?: UrlWriteMode; focusDetail?: boolean }): void {
     const mode = opts?.mode ?? "push";
     formSession$.next(null);
     if (opts?.resetFilters) {
@@ -156,6 +158,7 @@ export function createUiStore(workspace: WorkspaceStore) {
       activeViewNumber$.next(null, mode);
     }
     selectedItemRef$.next(ref, mode);
+    if (opts?.focusDetail) focusFirstInDetail();
   }
 
   function closeDetail(restoreTableFocus = false): void {
@@ -431,12 +434,17 @@ export function createUiStore(workspace: WorkspaceStore) {
 
     startCreate(rawQuery: string) {
       playSfx("open");
-      formSession$.next({ mode: "create", editingLocalId: null, draft: createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels) });
+      formSession$.next({
+        id: ++formSessionSeq,
+        mode: "create",
+        editingLocalId: null,
+        draft: createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels),
+      });
     },
 
     startEdit(item: KnowledgeItem) {
       playSfx("open");
-      formSession$.next({ mode: "edit", editingLocalId: item.localId, draft: extractSnapshot(item) });
+      formSession$.next({ id: ++formSessionSeq, mode: "edit", editingLocalId: item.localId, draft: extractSnapshot(item) });
     },
 
     updateDraft(updater: (prev: ItemDraft) => ItemDraft) {

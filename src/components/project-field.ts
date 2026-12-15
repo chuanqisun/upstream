@@ -115,6 +115,7 @@ export function renderFieldControl(
       <div class="form-field">
         <label>${field.name}</label>
         ${renderPillPicker({
+          ariaLabel: field.name,
           options: field.options.map((opt) => ({ value: opt.name, label: opt.name, color: optionColorCss(field, opt.name) })),
           selected,
           onToggle: (name) => {

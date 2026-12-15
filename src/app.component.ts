@@ -77,7 +77,7 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
         sfxEnabled$: ui.sfxEnabled$,
         focusOmnibox$: ui.focusOmnibox$,
         searchFts: ws.searchFts,
-        onSelectItem: (item) => ui.selectItem(itemRefFromItem(item), { resetFilters: true }),
+        onSelectItem: (item) => ui.selectItem(itemRefFromItem(item), { resetFilters: true, focusDetail: true }),
         onStartCreate: ui.startCreate,
         onToggleColorMode: ui.toggleColorMode,
         onToggleSfx: ui.toggleSfx,
