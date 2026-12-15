@@ -14,7 +14,7 @@ dialog {
   font: inherit;
 
   &::backdrop {
-    background: rgba(1, 4, 9, 0.72);
+    background: var(--overlay-backdrop-bgColor);
   }
 }
 
@@ -37,8 +37,8 @@ dialog {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-h-md);
+  height: var(--control-h-md);
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md);

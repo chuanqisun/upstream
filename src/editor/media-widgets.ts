@@ -94,7 +94,7 @@ class LocalRefWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = "cm-local-ref-pill";
+    span.className = "ref-chip is-static";
     span.textContent = `@Draft:${this.localId.slice(0, 6)}`;
     return span;
   }

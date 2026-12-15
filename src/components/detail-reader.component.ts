@@ -61,7 +61,7 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   return html`
     <div class="bl-col">
       <div class="bl-h"><span>${title}</span><span class="counter">${items.length}</span></div>
-      ${items.length ? items.map((o) => renderItemRefButton(o, "bl-item", onJump)) : html`<span class="bl-empty">None</span>`}
+      ${items.length ? items.map((o) => renderItemRefButton(o, onJump, "card")) : html`<span class="bl-empty">None</span>`}
     </div>
   `;
 }
@@ -100,8 +100,8 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
           <span class="state-pill" data-state=${stateMeta.kind}>${icon(stateMeta.iconName, 14)}<span>${stateMeta.label}</span></span>
           <span class="issue-num tabular">${formatItemNum(item, "local")}</span>
           ${updatedLabel ? html`<time class="updated-at tabular" datetime=${updatedIso} title=${updatedIso}>Updated ${updatedLabel}</time>` : nothing}
-          ${item.isArchived ? html`<span class="sync-tag">Archived</span>` : nothing}
-          ${item.syncStatus !== "synced" ? html`<span class="sync-tag">${item.syncStatus}</span>` : nothing}
+          ${item.isArchived ? html`<span class="badge">Archived</span>` : nothing}
+          ${item.syncStatus !== "synced" ? html`<span class="badge">${item.syncStatus}</span>` : nothing}
         </div>
         <div class="d-head-right">
           <button type="button" class="btn" data-sfx="none" @click=${() => ui.startEdit(item)}><span>Edit</span></button>

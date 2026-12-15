@@ -73,7 +73,7 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
       return html`
         <button
           type="button"
-          class="filter-trigger"
+          class="btn btn-sm filter-trigger"
           data-sfx="none"
           commandfor=${PRIMARY_FILTER_POPOVER_ID}
           command="toggle-popover"
@@ -90,8 +90,8 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
           ${icon("triangle-down", 12)}
         </button>
 
-        <div id=${PRIMARY_FILTER_POPOVER_ID} popover class="filter-popover">
-          <div class="filter-pop-head">
+        <div id=${PRIMARY_FILTER_POPOVER_ID} popover class="menu filter-popover">
+          <div class="menu-head filter-pop-head">
             <span>Filter by ${field.name}</span>
             <button
               type="button"
@@ -103,11 +103,11 @@ export const FacetbarComponent = component((props: FacetbarProps) => {
               Clear
             </button>
           </div>
-          <div class="filter-pop-list">
+          <div class="menu-list">
             ${field.options.map((opt) => {
               const key = opt.name.toLowerCase();
               return html`
-                <label class="filter-opt">
+                <label class="menu-item filter-opt">
                   <input
                     type="checkbox"
                     .checked=${observe(props.primaryFilterValues$.pipe(map((sel) => sel.has(key))))}

@@ -8,6 +8,7 @@
   &:has(.cm-focused, .cm-stub:focus) {
     border-color: var(--fgColor-accent);
     outline: 1px solid var(--fgColor-accent);
+    outline-offset: 0;
   }
 
   &[data-mode="preview"] {
@@ -78,7 +79,7 @@
 
     & .mf-preview {
       min-height: var(--cm-min-h, 148px);
-      padding: 10px 12px;
+      padding: 10px var(--s3);
     }
   }
 }

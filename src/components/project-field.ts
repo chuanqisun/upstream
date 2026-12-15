@@ -72,11 +72,11 @@ export function renderItemStateIcon(item: Pick<KnowledgeItem, "state" | "issueNu
 
 export function renderItemRefButton(
   item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title">,
-  className: string,
   onClick: (ref: ItemRef) => void,
+  variant: "inline" | "card" = "inline",
 ): TemplateResult {
   return html`
-    <button type="button" class=${className} @click=${() => onClick(itemRefFromItem(item))}>
+    <button type="button" class=${variant === "card" ? "item-ref item-ref-card" : "item-ref"} @click=${() => onClick(itemRefFromItem(item))}>
       <span class="ref-num mono tabular">${formatItemNum(item)}</span>
       <span class="lbl">${item.title}</span>
     </button>

@@ -70,8 +70,7 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
         title: res.exact.length > 0 ? `Exact match (${res.exact.length})` : `Similar (${res.similar.length})`,
         body: html`
           <div class="dedup-list">
-            ${res.exact.map((it) => renderItemRefButton(it, "dedup-item", jump))}
-            ${res.similar.slice(0, 3).map((it) => renderItemRefButton(it, "dedup-item", jump))}
+            ${res.exact.map((it) => renderItemRefButton(it, jump))} ${res.similar.slice(0, 3).map((it) => renderItemRefButton(it, jump))}
           </div>
         `,
       });
@@ -164,6 +163,7 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
         <div class="add-label-row">
           <input
             type="text"
+            class="input-sm"
             placeholder="New label..."
             .value=${observe(newLabelText$)}
             @input=${(e: InputEvent) => newLabelText$.next((e.currentTarget as HTMLInputElement).value)}

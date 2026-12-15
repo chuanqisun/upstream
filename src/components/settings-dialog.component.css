@@ -3,39 +3,6 @@
   flex-direction: column;
   gap: var(--s3);
 
-  & .switch-notice {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px 10px;
-    border-left: 2px solid var(--borderColor-attention-emphasis);
-    background: var(--bgColor-attention-muted);
-    font-size: var(--text-xs);
-
-    & .switch-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--s2);
-    }
-
-    & .switch-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      color: var(--fgColor-default);
-
-      & .octicon {
-        color: var(--fgColor-attention);
-      }
-
-      & > span {
-        text-box: trim-both cap alphabetic;
-      }
-    }
-  }
-
   & .dlg-section {
     display: flex;
     flex-direction: column;
@@ -105,7 +72,7 @@
     & .gh-link {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: var(--s1);
       font-size: var(--text-xs);
     }
   }
@@ -130,19 +97,6 @@
     font-size: var(--text-xs);
     color: var(--fgColor-muted);
 
-    & summary {
-      cursor: pointer;
-      user-select: none;
-
-      &:hover {
-        color: var(--fgColor-default);
-      }
-
-      &:active {
-        opacity: 0.72;
-      }
-    }
-
     & .maint-body {
       margin-top: var(--s2);
       display: flex;
@@ -164,7 +118,7 @@
   & .list-block {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--s1);
   }
 
   & .events-head {
@@ -186,7 +140,7 @@
       display: flex;
       justify-content: space-between;
       gap: var(--s2);
-      padding: 5px 8px;
+      padding: var(--control-gap) var(--s2);
       font-size: var(--text-xs);
       color: var(--fgColor-muted);
 

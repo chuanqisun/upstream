@@ -3,11 +3,11 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  height: 28px;
-  padding: 0 6px 0 9px;
+  height: var(--control-h-md);
+  padding: 0 var(--control-gap) 0 9px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   background: var(--bgColor-default);
   border: 1px solid var(--borderColor-default);
   border-radius: var(--radius-md);
@@ -15,6 +15,7 @@
   &:focus-within {
     border-color: var(--fgColor-accent);
     outline: 1px solid var(--fgColor-accent);
+    outline-offset: 0;
   }
 
   & .glyph {
@@ -42,12 +43,7 @@
 }
 
 [popover].quick-menu-popover {
-  margin: 4px 0 0;
-  padding: 0;
-  background: var(--bgColor-default);
-  color: var(--fgColor-default);
-  border: 1px solid var(--borderColor-default);
-  border-radius: var(--radius-md);
+  margin: var(--s1) 0 0;
   position: fixed;
   position-anchor: --omnibox-anchor;
   top: anchor(bottom);
@@ -56,80 +52,49 @@
   max-height: min(380px, 70dvh);
   overflow-y: auto;
 
-  & .qm-head {
-    display: flex;
+  & .qm-opt {
     justify-content: space-between;
-    align-items: center;
-    padding: 5px 10px;
-    border-bottom: 1px solid var(--borderColor-subtle);
-    background: var(--bgColor-muted);
-    font-size: var(--text-xs);
-    color: var(--fgColor-muted);
-  }
+    gap: var(--s3);
 
-  & .qm-list {
-    list-style: none;
-    margin: 0;
-    padding: 4px;
-
-    & .qm-opt {
-      padding: 6px 8px;
-      border-radius: var(--radius-sm);
-      cursor: pointer;
+    & .qm-main {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: var(--s3);
+      gap: var(--s2);
+      min-width: 0;
+      flex: 1;
+    }
 
-      &:hover,
-      &[aria-selected="true"] {
-        background: var(--bgColor-accent-muted);
-      }
+    & .qm-ic-create {
+      display: inline-flex;
+      color: var(--fgColor-open);
+    }
 
-      &:active {
-        background: var(--bgColor-neutral-muted);
-      }
+    & .qm-text {
+      min-width: 0;
+      flex: 1;
+    }
 
-      & .qm-main {
-        display: flex;
-        align-items: center;
-        gap: var(--s2);
-        min-width: 0;
-        flex: 1;
-      }
+    & .qm-title {
+      font-size: var(--text-sm);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
-      & .qm-ic-create {
-        display: inline-flex;
-        color: var(--fgColor-open);
-      }
+    & .qm-sub {
+      font-size: var(--text-xs);
+      color: var(--fgColor-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
-      & .qm-text {
-        min-width: 0;
-        flex: 1;
-      }
-
-      & .qm-title {
-        font-size: var(--text-sm);
-        font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      & .qm-sub {
-        font-size: var(--text-xs);
-        color: var(--fgColor-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      & .qm-meta {
-        font-size: var(--text-xs);
-        color: var(--fgColor-muted);
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
+    & .qm-meta {
+      font-size: var(--text-xs);
+      color: var(--fgColor-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
   }
 }

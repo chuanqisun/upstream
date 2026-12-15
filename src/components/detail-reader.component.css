@@ -22,7 +22,7 @@
     & .d-head-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--s2);
       flex-wrap: wrap;
     }
 
@@ -39,20 +39,9 @@
 
       &::before {
         content: "·";
-        margin-right: 8px;
+        margin-right: var(--s2);
         color: var(--fgColor-subtle);
       }
-    }
-
-    & .sync-tag {
-      display: inline-block;
-      padding: 4px 6px;
-      border: 1px solid var(--borderColor-default);
-      border-radius: var(--radius-pill);
-      font-size: 10px;
-      line-height: 1;
-      text-box: trim-both cap alphabetic;
-      color: var(--fgColor-muted);
     }
   }
 
@@ -85,7 +74,7 @@
 
       & .diff-lbl {
         display: block;
-        padding: 4px 8px;
+        padding: var(--s1) var(--s2);
         background: var(--bgColor-muted);
         border-bottom: 1px solid var(--borderColor-subtle);
         font-size: var(--text-xs);
@@ -95,7 +84,7 @@
 
       & pre {
         margin: 0;
-        padding: 6px 8px;
+        padding: var(--control-gap) var(--s2);
         white-space: pre-wrap;
         word-break: break-word;
         font-size: var(--text-sm);
@@ -109,22 +98,7 @@
     gap: var(--s2);
 
     & textarea {
-      width: 100%;
-      min-height: 84px;
-      padding: 6px 8px;
-      border: 1px solid var(--borderColor-default);
-      border-radius: var(--radius-md);
       background: var(--bgColor-default);
-      font-family: var(--fontStack-monospace);
-      font-size: var(--text-sm);
-      resize: vertical;
-      outline: none;
-
-      &:focus {
-        border-color: var(--fgColor-accent);
-        outline: 1px solid var(--fgColor-accent);
-        outline-offset: 0;
-      }
     }
   }
 
@@ -138,14 +112,14 @@
     & .bl-col {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: var(--s1);
       min-width: 0;
     }
 
     & .bl-h {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--control-gap);
       font-size: var(--text-sm);
       font-weight: 600;
       color: var(--fgColor-muted);
@@ -154,43 +128,6 @@
     & .bl-empty {
       font-size: var(--text-sm);
       color: var(--fgColor-subtle);
-    }
-
-    & button.bl-item {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 4px 8px;
-      border: 1px solid var(--borderColor-subtle);
-      border-radius: var(--radius-md);
-      background: var(--bgColor-muted);
-      font-size: var(--text-sm);
-      text-align: left;
-      cursor: pointer;
-      min-width: 0;
-
-      &:hover {
-        border-color: var(--borderColor-default);
-        background: var(--control-bgColor-hover);
-      }
-
-      &:active {
-        border-color: var(--borderColor-default);
-        background: var(--control-bgColor-active);
-      }
-
-      & .ref-num {
-        color: var(--fgColor-accent);
-        font-size: var(--text-xs);
-        flex-shrink: 0;
-      }
-
-      & .lbl {
-        min-width: 0;
-        overflow: clip;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
     }
   }
 

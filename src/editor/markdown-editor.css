@@ -13,6 +13,7 @@
   &.cm-focused {
     border-color: var(--fgColor-accent);
     outline: 1px solid var(--fgColor-accent);
+    outline-offset: 0;
   }
 
   & .cm-scroller {
@@ -26,7 +27,7 @@
 
   & .cm-content {
     min-height: var(--cm-min-h, 148px);
-    padding: 8px 10px;
+    padding: var(--s2) 10px;
     caret-color: var(--fgColor-default);
   }
 
@@ -48,12 +49,9 @@
   }
 
   & .cm-tooltip {
-    background: var(--bgColor-default);
-    border: 1px solid var(--borderColor-default);
-    border-radius: var(--radius-md);
-    color: var(--fgColor-default);
+    background: transparent;
+    border: none;
     z-index: 40;
-    overflow: hidden;
   }
 
   & .cm-hash-tooltip {
@@ -62,33 +60,8 @@
     overflow-y: auto;
     font-family: var(--fontStack-sansSerif);
 
-    & .cm-hash-head {
-      display: flex;
-      justify-content: space-between;
-      padding: 4px 8px;
-      border-bottom: 1px solid var(--borderColor-subtle);
-      font-size: var(--text-xs);
-      color: var(--fgColor-muted);
-      background: var(--bgColor-muted);
-    }
-
     & .cm-hash-item {
-      width: 100%;
-      border: none;
-      padding: 5px 8px;
-      text-align: left;
-      font-size: var(--text-sm);
-      cursor: pointer;
-      display: flex;
       justify-content: space-between;
-      gap: 8px;
-      background: transparent;
-      color: var(--fgColor-default);
-
-      &:hover,
-      &[data-active="true"] {
-        background: var(--bgColor-accent-muted);
-      }
 
       & .cm-hash-title {
         overflow: hidden;
@@ -115,11 +88,11 @@
   & .cm-media-chip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--control-gap);
     border: 1px solid var(--borderColor-default);
     border-radius: var(--radius-sm);
     background: var(--bgColor-muted);
-    padding: 1px 6px 1px 2px;
+    padding: 1px var(--control-gap) 1px 2px;
     vertical-align: middle;
     font-family: var(--fontStack-monospace);
     font-size: var(--text-xs);
@@ -144,16 +117,5 @@
         color: var(--fgColor-default);
       }
     }
-  }
-
-  & .cm-local-ref-pill {
-    display: inline-block;
-    border: 1px solid var(--borderColor-default);
-    border-radius: var(--radius-pill);
-    padding: 0 6px;
-    font-family: var(--fontStack-monospace);
-    font-size: var(--text-xs);
-    color: var(--fgColor-accent);
-    background: var(--bgColor-muted);
   }
 }

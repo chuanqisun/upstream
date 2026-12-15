@@ -1,0 +1,452 @@
+/* Stark, space-efficient specimen harness — visually distinct from app UI */
+
+#ds-app {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.design-system-component {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+
+  & .ds-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
+    padding: var(--s1) var(--s4);
+    border-bottom: 1px dashed var(--borderColor-default);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+    user-select: none;
+
+    & .ds-nav {
+      display: flex;
+      align-items: center;
+      gap: var(--s2);
+      flex-wrap: wrap;
+      min-width: 0;
+
+      & strong {
+        color: var(--fgColor-default);
+        margin-right: var(--s1);
+      }
+
+      & a {
+        color: var(--fgColor-muted);
+
+        &:hover {
+          color: var(--fgColor-default);
+        }
+      }
+    }
+
+    & .ds-tools {
+      display: flex;
+      align-items: center;
+      gap: var(--s1);
+      flex-shrink: 0;
+    }
+
+    & .ds-ctl {
+      padding: 2px var(--control-gap);
+      border: 1px dashed var(--borderColor-default);
+      color: var(--fgColor-muted);
+      cursor: pointer;
+
+      &:hover,
+      &[aria-pressed="true"] {
+        color: var(--fgColor-default);
+        border-color: var(--fgColor-muted);
+      }
+    }
+  }
+
+  & .ds-main {
+    overflow-y: auto;
+    padding: var(--s3) var(--s4) 48px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s5);
+  }
+
+  & .ds-sec {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--borderColor-default);
+    scroll-margin-top: var(--s2);
+
+    &:first-child {
+      padding-top: 0;
+      border-top: none;
+    }
+
+    & > h2 {
+      margin: 0;
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--fgColor-muted);
+    }
+  }
+
+  & .ds-lbl {
+    margin: var(--s1) 0 0;
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+    color: var(--fgColor-subtle);
+  }
+
+  & .ds-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+  }
+
+  & .ds-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+  }
+
+  & .ds-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--s3);
+    align-items: start;
+  }
+
+  & .ds-box {
+    padding: var(--s2);
+    border: 1px dashed var(--borderColor-subtle);
+    min-width: 0;
+  }
+
+  /* Token swatches */
+  & .ds-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--s1) var(--s3);
+  }
+
+  & .ds-swatch-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--control-gap);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+    min-width: 0;
+
+    & .ds-chip {
+      width: 20px;
+      height: 16px;
+      border: 1px solid var(--borderColor-default);
+      background-image:
+        linear-gradient(45deg, var(--bgColor-neutral-muted) 25%, transparent 25%), linear-gradient(-45deg, var(--bgColor-neutral-muted) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--bgColor-neutral-muted) 75%), linear-gradient(-45deg, transparent 75%, var(--bgColor-neutral-muted) 75%);
+      background-size: 8px 8px;
+      background-position:
+        0 0,
+        0 4px,
+        4px -4px,
+        -4px 0;
+      position: relative;
+      overflow: hidden;
+
+      & > i {
+        position: absolute;
+        inset: 0;
+      }
+
+      &.is-border > i {
+        background: transparent;
+        border: 3px solid var(--sw);
+      }
+
+      &.is-fg {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-style: normal;
+        font-weight: 600;
+        background: var(--bgColor-default);
+
+        &.is-on-emphasis {
+          background: var(--button-primary-bgColor-rest);
+        }
+      }
+    }
+
+    & .ds-tok-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--fgColor-default);
+    }
+
+    & .ds-tok-val {
+      color: var(--fgColor-subtle);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  /* Scale / spacing / radii bars */
+  & .ds-bars {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--s1) var(--s3);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+
+    & .ds-bar-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto 52px;
+      align-items: center;
+      gap: var(--s2);
+      min-width: 0;
+
+      & > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
+    & .ds-bar-fill {
+      height: 8px;
+      background: var(--fgColor-accent);
+    }
+
+    & .ds-rad-sample {
+      width: 28px;
+      height: 16px;
+      border: 1px solid var(--fgColor-accent);
+      background: var(--bgColor-accent-muted);
+    }
+  }
+
+  /* Typography ladder */
+  & .ds-type-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    & td {
+      padding: var(--s1) var(--s2) var(--s1) 0;
+      border-bottom: 1px solid var(--borderColor-subtle);
+      vertical-align: baseline;
+    }
+
+    & .ds-type-meta {
+      width: 190px;
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      color: var(--fgColor-subtle);
+      white-space: nowrap;
+    }
+  }
+
+  /* Icons */
+  & .ds-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--s1);
+
+    & .ds-ic-cell {
+      display: flex;
+      align-items: center;
+      gap: var(--s2);
+      padding: var(--s1) var(--control-gap);
+      border: 1px dashed var(--borderColor-subtle);
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      color: var(--fgColor-muted);
+
+      & .octicon {
+        color: var(--fgColor-default);
+      }
+    }
+  }
+
+  & .ds-assets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3);
+    align-items: flex-end;
+
+    & .ds-asset {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--s1);
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      color: var(--fgColor-subtle);
+
+      & img {
+        display: block;
+        border: 1px dashed var(--borderColor-default);
+        background: var(--bgColor-muted);
+      }
+    }
+  }
+
+  /* Matrix & alignment helpers */
+  & .ds-btn-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s4);
+
+    & .ds-btn-cell {
+      display: flex;
+      align-items: center;
+      gap: var(--control-gap);
+    }
+  }
+
+  & .ds-narrow-pill {
+    width: 112px;
+  }
+
+  & .ds-pill-clip {
+    width: 180px;
+    border: 1px dashed var(--borderColor-default);
+    padding: 2px;
+  }
+
+  & .ds-inline-align {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    max-width: 340px;
+
+    & input {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  /* Layout primitives */
+  & .ds-split-stage {
+    height: 112px;
+    border: 1px solid var(--borderColor-default);
+
+    & up-split-pane {
+      height: 100%;
+    }
+
+    & .ds-pane {
+      flex: 1;
+      padding: var(--s2);
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      color: var(--fgColor-muted);
+      background: var(--bgColor-default);
+    }
+
+    & .ds-pane-alt {
+      background: var(--bgColor-muted);
+    }
+  }
+
+  /* Sound pads & tactile triggers */
+  & .ds-sfx-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--s1);
+
+    & .ds-pad {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s1);
+      padding: var(--control-gap) var(--s2);
+      border: 1px solid var(--borderColor-default);
+      border-radius: var(--radius-sm);
+      background: var(--bgColor-muted);
+      font-family: var(--fontStack-monospace);
+      font-size: var(--text-xs);
+      text-align: left;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--control-bgColor-hover);
+      }
+
+      &:active {
+        background: var(--control-bgColor-active);
+      }
+    }
+
+    & .ds-pad-phases {
+      display: flex;
+      gap: 2px;
+      border: 1px solid var(--borderColor-default);
+      border-radius: var(--radius-sm);
+      background: var(--bgColor-muted);
+      padding: 2px;
+
+      & button {
+        flex: 1;
+        padding: var(--s1) 3px;
+        border: none;
+        border-radius: 2px;
+        font-family: var(--fontStack-monospace);
+        font-size: var(--text-xs);
+        cursor: pointer;
+
+        &:hover {
+          background: var(--control-bgColor-hover);
+        }
+
+        &:active {
+          background: var(--control-bgColor-active);
+        }
+      }
+    }
+  }
+
+  & .ds-scroll-box {
+    height: 112px;
+    overflow-y: auto;
+    border: 1px solid var(--borderColor-default);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+
+    & div {
+      padding: var(--s1) var(--s2);
+      border-bottom: 1px solid var(--borderColor-subtle);
+      color: var(--fgColor-muted);
+    }
+  }
+
+  & .ds-dot {
+    width: var(--dot-size);
+    height: var(--dot-size);
+    border-radius: var(--radius-pill);
+    background: var(--c, var(--fgColor-muted));
+    flex-shrink: 0;
+  }
+
+  & .ds-pop {
+    padding: var(--s2);
+    border: 1px solid var(--borderColor-default);
+    border-radius: var(--radius-md);
+    background: var(--bgColor-default);
+    color: var(--fgColor-default);
+    font-family: var(--fontStack-monospace);
+    font-size: var(--text-xs);
+  }
+}

@@ -124,8 +124,8 @@ export const CommentThreadComponent = component((props: CommentThreadProps) => {
         <div class="ct-card-head">
           <div class="ct-meta">
             <strong class="ct-author">${c.authorLogin}</strong>
-            ${timeTpl} ${c.syncStatus === "pending_create" ? html`<span class="ct-badge">Pending</span>` : nothing}
-            ${c.syncStatus === "error" ? html`<span class="ct-badge is-err">Failed</span>` : nothing}
+            ${timeTpl} ${c.syncStatus === "pending_create" ? html`<span class="badge">Pending</span>` : nothing}
+            ${c.syncStatus === "error" ? html`<span class="badge badge-danger">Failed</span>` : nothing}
           </div>
           ${
             c.syncStatus === "error"

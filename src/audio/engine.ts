@@ -77,7 +77,7 @@ const RESIZE_TICK_PX = 16;
 const RESIZE_TICK_MIN_MS = 22;
 const WAKE_COOLDOWN_MS = 400;
 
-const HOVER_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id],summary,.filter-opt,.qm-opt,select:not(:disabled),.divider";
+const HOVER_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id],summary,.menu-item,select:not(:disabled),.divider";
 const CLICK_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id]";
 const DECLARATIVE_CUES: ReadonlySet<string> = new Set<SfxCue>(["open", "close", "save", "toggle_on", "toggle_off", "nav", "sync", "error"]);
 const TRANSITION_CUES: ReadonlySet<SfxCue> = new Set(["nav", "click", "open", "close", "save", "wake"]);

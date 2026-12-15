@@ -8,7 +8,7 @@ import { resolveProjectRepoCandidates } from "../github/discovery";
 import type { DiscoveredProject, GitHubConfig, WorkspaceDiscovery } from "../github/types";
 import { isConfigReady, isSameRemote } from "../state/config";
 import type { DbStats, RemoteSwitchStrategy, SaveConfigOptions, WorkspaceStore } from "../state/workspace-store";
-import { component, createAsyncTask, derive, icon, observe, renderConfirmBox, renderKvTable, slice, withEffect } from "../ui-kit";
+import { component, createAsyncTask, derive, icon, observe, renderConfirmBox, renderFlash, renderKvTable, slice, withEffect } from "../ui-kit";
 import "./settings-dialog.component.css";
 
 type ConfirmKind = "wipe_local" | "overwrite_local" | "push_remote" | "overwrite_remote" | "import_local" | null;
@@ -313,31 +313,21 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
       return html`
         ${
           switching && targetCfg
-            ? html`
-                <div class="switch-notice" role="status">
-                  <div class="switch-top">
-                    <span class="switch-title">
-                      ${icon("alert")}
-                      <span
-                        >Remote changed: ${bound ? `${bound.repo} #${bound.projectNumber}` : "Local only"} → ${targetCfg.repo} #${targetCfg.projectNumber}</span
-                      >
-                    </span>
-                    ${
-                      bound
-                        ? html`<button
-                            type="button"
-                            class="btn btn-sm"
-                            ?disabled=${act.pending}
-                            @click=${() => handleSelectProject(projectKey(bound.owner, bound.projectNumber))}
-                          >
-                            Revert
-                          </button>`
-                        : nothing
-                    }
-                  </div>
-                  <div class="hint-line">Nothing has synced yet. Choose an action under Local or Remote below.</div>
-                </div>
-              `
+            ? renderFlash({
+                role: "status",
+                title: `Remote changed: ${bound ? `${bound.repo} #${bound.projectNumber}` : "Local only"} → ${targetCfg.repo} #${targetCfg.projectNumber}`,
+                body: html`<div class="hint-line">Nothing has synced yet. Choose an action under Local or Remote below.</div>`,
+                actions: bound
+                  ? html`<button
+                      type="button"
+                      class="btn btn-sm"
+                      ?disabled=${act.pending}
+                      @click=${() => handleSelectProject(projectKey(bound.owner, bound.projectNumber))}
+                    >
+                      Revert
+                    </button>`
+                  : undefined,
+              })
             : nothing
         }
 

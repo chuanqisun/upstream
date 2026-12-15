@@ -141,7 +141,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
 
         return html`
           <li
-            class="qm-opt"
+            class="menu-item qm-opt"
             role="option"
             aria-selected=${String(idx === activeIdx)}
             @mouseenter=${() => setActiveIdx$.next(idx)}
@@ -247,7 +247,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
         id="quick-menu"
         popover="manual"
         data-sfx="none"
-        class="quick-menu-popover"
+        class="menu quick-menu-popover"
         role="listbox"
         aria-label="Search and capture"
         tabindex="-1"
@@ -256,11 +256,11 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
         })}
         @mousedown=${(e: MouseEvent) => e.target === menuEl && e.preventDefault()}
       >
-        <div class="qm-head">
+        <div class="menu-head">
           <span>${observe(menuState$.pipe(map((s) => s.statusText)))}</span>
           <span><kbd>↑↓</kbd> <kbd>↵</kbd> <kbd>Esc</kbd></span>
         </div>
-        <ul class="qm-list">
+        <ul class="menu-list">
           ${observe(listView$)}
         </ul>
       </div>

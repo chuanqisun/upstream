@@ -64,21 +64,35 @@ pre,
 mark {
   background: var(--bgColor-attention-muted);
   color: var(--fgColor-default);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   padding: 0 2px;
 }
 
 kbd {
   display: inline-block;
   font-family: var(--fontStack-monospace);
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 1;
   text-box: trim-both cap alphabetic;
   color: var(--fgColor-muted);
   background: var(--bgColor-muted);
   border: 1px solid var(--borderColor-default);
   border-radius: var(--radius-sm);
-  padding: 4px 5px;
+  padding: 3px 5px;
+}
+
+summary {
+  color: var(--fgColor-muted);
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: var(--fgColor-default);
+  }
+
+  &:active {
+    opacity: 0.72;
+  }
 }
 
 .octicon {

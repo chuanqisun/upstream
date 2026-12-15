@@ -20,7 +20,7 @@
     justify-self: start;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--s2);
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--fgColor-default);
@@ -33,14 +33,14 @@
       overflow: hidden;
       text-overflow: ellipsis;
       text-box: trim-both cap alphabetic;
-      padding-block: 4px;
-      margin-block: -4px;
+      padding-block: var(--s1);
+      margin-block: calc(-1 * var(--s1));
     }
   }
 
   & a.brand {
-    padding: 4px 6px;
-    margin-inline: -6px;
+    padding: var(--s1) var(--control-gap);
+    margin-inline: calc(-1 * var(--control-gap));
     border-radius: var(--radius-md);
 
     &:hover {
@@ -64,43 +64,42 @@
     justify-self: end;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--control-gap);
     white-space: nowrap;
 
     & .sync-trigger {
+      --sync-dot: var(--fgColor-subtle);
+
       & .dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--fgColor-subtle);
+        width: var(--dot-size);
+        height: var(--dot-size);
+        border-radius: var(--radius-pill);
+        background: var(--sync-dot);
         flex-shrink: 0;
       }
 
-      &[data-state="synced"] .dot {
-        background: var(--fgColor-open);
+      &[data-state="synced"] {
+        --sync-dot: var(--fgColor-open);
       }
 
-      &[data-state="syncing"] .dot {
-        background: var(--fgColor-accent);
-        animation: sync-dot-pulse 1.1s ease-in-out infinite;
+      &[data-state="syncing"] {
+        --sync-dot: var(--fgColor-accent);
+
+        & .dot {
+          animation: sync-dot-pulse 1.1s ease-in-out infinite;
+        }
       }
 
       &[data-state="attention"] {
+        --sync-dot: var(--fgColor-attention);
         border-color: var(--borderColor-attention-emphasis);
         background: var(--bgColor-attention-muted);
-
-        & .dot {
-          background: var(--fgColor-attention);
-        }
       }
 
       &[data-state="danger"] {
+        --sync-dot: var(--fgColor-danger);
         border-color: var(--borderColor-danger-emphasis);
         background: var(--bgColor-danger-muted);
-
-        & .dot {
-          background: var(--fgColor-danger);
-        }
       }
 
       &[data-pulse="synced"] {

@@ -536,10 +536,9 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
     expect(distHtml).not.toMatch(/<script>|user-scalable=no|maximum-scale|apple-mobile-web-app-status-bar-style|registerSW\.js/i);
 
     // Native light-dark() emitted cleanly without LightningCSS fallback shims
-    const mainCssFile = readdirSync(resolve(DIST, "assets")).find((f) => /^main-.*\.css$/.test(f))!;
-    const mainCss = readFileSync(resolve(DIST, "assets", mainCssFile), "utf8");
-    expect(mainCss).toContain("light-dark(");
-    expect(mainCss).not.toContain("--lightningcss");
+    const indexCss = [...distHtml.matchAll(/href="\/upstream\/(assets\/[^"]+\.css)"/g)].map((m) => readFileSync(resolve(DIST, m[1]), "utf8")).join("\n");
+    expect(indexCss).toContain("light-dark(");
+    expect(indexCss).not.toContain("--lightningcss");
 
     const manifest = JSON.parse(readFileSync(resolve(DIST, "manifest.webmanifest"), "utf8"));
     expect(manifest).toMatchObject({

@@ -24,7 +24,7 @@
       z-index: 2;
       background: var(--bgColor-muted);
       border-bottom: 1px solid var(--borderColor-default);
-      padding: 6px 8px;
+      padding: var(--control-gap) var(--s2);
       text-align: left;
       font-size: var(--text-sm);
       font-weight: 600;
@@ -39,7 +39,7 @@
       & .sort-btn {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--s1);
         width: 100%;
         min-width: 0;
         min-height: 12px;
@@ -64,8 +64,8 @@
         }
 
         & .th-lbl {
-          padding-block: 4px;
-          margin-block: -4px;
+          padding-block: var(--s1);
+          margin-block: calc(-1 * var(--s1));
           overflow: hidden;
           text-overflow: ellipsis;
           text-box: trim-both cap alphabetic;
@@ -162,7 +162,7 @@
       }
 
       & td {
-        padding: 7px 8px;
+        padding: 7px var(--s2);
         border-bottom: 1px solid var(--borderColor-subtle);
         vertical-align: middle;
         overflow: hidden;
@@ -178,7 +178,7 @@
           & .num-cell {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: var(--control-gap);
 
             & > .tabular {
               text-box: trim-both cap alphabetic;
@@ -217,8 +217,8 @@
         font-weight: 500;
         color: var(--fgColor-default);
         text-box: trim-both cap alphabetic;
-        padding-block: 4px;
-        margin-block: -4px;
+        padding-block: var(--s1);
+        margin-block: calc(-1 * var(--s1));
         overflow: hidden;
         text-overflow: ellipsis;
       }

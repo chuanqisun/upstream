@@ -17,51 +17,17 @@
   & .dedup-list {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-
-    & button.dedup-item {
-      border: none;
-      padding: 2px 0;
-      text-align: left;
-      cursor: pointer;
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      font-size: var(--text-sm);
-      min-width: 0;
-
-      &:hover .lbl {
-        text-decoration: underline;
-      }
-
-      &:active {
-        opacity: 0.72;
-      }
-
-      & .ref-num {
-        color: var(--fgColor-accent);
-        flex-shrink: 0;
-      }
-
-      & .lbl {
-        min-width: 0;
-        overflow: clip;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-    }
+    gap: var(--s1);
   }
 
   & .add-label-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--control-gap);
     margin-top: 2px;
 
     & input {
       width: 160px;
-      height: 24px;
-      font-size: var(--text-sm);
     }
   }
 
@@ -72,17 +38,6 @@
     & summary {
       font-size: var(--text-sm);
       font-weight: 500;
-      color: var(--fgColor-muted);
-      cursor: pointer;
-      user-select: none;
-
-      &:hover {
-        color: var(--fgColor-default);
-      }
-
-      &:active {
-        opacity: 0.72;
-      }
     }
 
     & .more-fields-body {

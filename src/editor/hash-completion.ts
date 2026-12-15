@@ -163,28 +163,32 @@ function el(tag: string, className: string, text?: string): HTMLElement {
 }
 
 function renderTooltipDom(view: EditorView, session: HashSessionState): HTMLElement {
-  const box = el("div", "cm-hash-tooltip");
-  const head = el("div", "cm-hash-head");
+  const box = el("div", "menu cm-hash-tooltip");
+  const head = el("div", "menu-head");
   head.append(el("span", "", session.results.length ? "Link issue" : `No matches for "#${session.query}"`), el("span", "", "↑↓ ↵ Esc"));
   box.appendChild(head);
 
-  session.results.forEach((item, idx) => {
-    const btn = el("button", "cm-hash-item") as HTMLButtonElement;
-    btn.type = "button";
-    btn.dataset.active = String(idx === session.activeIdx);
+  if (session.results.length > 0) {
+    const list = el("div", "menu-list");
+    session.results.forEach((item, idx) => {
+      const btn = el("button", "menu-item cm-hash-item") as HTMLButtonElement;
+      btn.type = "button";
+      btn.dataset.active = String(idx === session.activeIdx);
 
-    const titleWrap = el("span", "cm-hash-title");
-    titleWrap.append(el("span", "cm-hash-num", item.issueNumber != null ? `#${item.issueNumber}` : "Draft"), ` ${item.title}`);
+      const titleWrap = el("span", "cm-hash-title");
+      titleWrap.append(el("span", "cm-hash-num", item.issueNumber != null ? `#${item.issueNumber}` : "Draft"), ` ${item.title}`);
 
-    const tag = item.labels[0] || Object.values(item.fields).map(formatFieldValue).find(Boolean) || "";
-    btn.append(titleWrap, el("span", "cm-hash-tag", tag));
-    btn.onmousedown = (e) => {
-      e.preventDefault();
-      const latest = view.state.field(hashSessionField);
-      if (latest) commitHashChoice(view, latest, item);
-    };
-    box.appendChild(btn);
-  });
+      const tag = item.labels[0] || Object.values(item.fields).map(formatFieldValue).find(Boolean) || "";
+      btn.append(titleWrap, el("span", "cm-hash-tag", tag));
+      btn.onmousedown = (e) => {
+        e.preventDefault();
+        const latest = view.state.field(hashSessionField);
+        if (latest) commitHashChoice(view, latest, item);
+      };
+      list.appendChild(btn);
+    });
+    box.appendChild(list);
+  }
 
   return box;
 }
