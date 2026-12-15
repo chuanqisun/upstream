@@ -158,7 +158,7 @@
 
     & button.bl-item {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       gap: 6px;
       padding: 4px 8px;
       border: 1px solid var(--borderColor-subtle);
@@ -186,7 +186,8 @@
       }
 
       & .lbl {
-        overflow: hidden;
+        min-width: 0;
+        overflow: clip;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
