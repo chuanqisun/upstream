@@ -1,13 +1,15 @@
 .facetbar-component {
+  --facet-pr: var(--s4);
   display: flex;
   align-items: stretch;
   justify-content: space-between;
   min-height: var(--facetbar-h);
-  padding: 0 var(--s4) 0 0;
+  padding: 0 max(var(--facet-pr), env(safe-area-inset-right, 0px)) 0 env(safe-area-inset-left, 0px);
   background: var(--bgColor-inset);
   border-bottom: 1px solid var(--borderColor-default);
   min-width: 0;
   overflow: hidden;
+  user-select: none;
 
   & .views {
     flex: 1;
@@ -236,7 +238,7 @@
 
 @media (max-width: 640px) {
   .facetbar-component {
-    padding: 0 var(--s3) 0 0;
+    --facet-pr: var(--s3);
 
     & .views {
       padding-inline: 4px;

@@ -90,6 +90,7 @@ export const TopbarComponent = component((props: TopbarProps) => {
       </div>
 
       <div class="topbar-right">
+        <up-pwa-update hidden></up-pwa-update>
         ${
           props.demoExitUrl
             ? nothing

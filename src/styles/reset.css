@@ -24,6 +24,11 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+html,
+body {
+  overscroll-behavior: none;
+}
+
 button,
 input,
 textarea,

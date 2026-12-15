@@ -58,16 +58,6 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
 
   const template = html`
     <div class="app-component">
-      <div>
-        ${LockBannerComponent({
-          lockState$: ws.lockState$,
-          schemaError$: ws.schemaError$,
-          onTakeOver: () => void ws.takeOverLock(),
-          onOpenSettings: () => ui.openDialog("settings"),
-          onForceReset: () => void ws.forceResetDatabase(),
-        })}
-      </div>
-
       ${TopbarComponent({
         projectInfo$: ws.projectInfo$,
         syncStatus$: ws.syncStatus$,
@@ -85,6 +75,17 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
         onOpenSettingsDialog: () => ui.openDialog("settings"),
         demoExitUrl,
       })}
+
+      <div>
+        ${LockBannerComponent({
+          lockState$: ws.lockState$,
+          schemaError$: ws.schemaError$,
+          onTakeOver: () => void ws.takeOverLock(),
+          onOpenSettings: () => ui.openDialog("settings"),
+          onForceReset: () => void ws.forceResetDatabase(),
+        })}
+      </div>
+
       ${FacetbarComponent({
         activeView$: ui.activeView$,
         views$: ws.views$,

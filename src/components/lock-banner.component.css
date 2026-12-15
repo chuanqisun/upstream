@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
-  padding: 6px var(--s4);
+  padding: 6px max(var(--s4), env(safe-area-inset-right, 0px)) 6px max(var(--s4), env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--borderColor-attention-emphasis);
   background: var(--bgColor-attention-muted);
   font-size: var(--text-sm);

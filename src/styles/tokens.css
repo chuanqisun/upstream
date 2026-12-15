@@ -1,5 +1,5 @@
 /*
- * GitHub Primer semantic tokens (Dark & Light) + Typography scale.
+ * GitHub Primer semantic tokens (Light & Dark via CSS light-dark()) + Typography scale.
  * Source of truth: https://primer.style/product/primitives/
  * Typography:      https://primer.style/product/foundations/typography/
  * Keep zero shadows, zero transitions, and high information density.
@@ -27,116 +27,64 @@
 
   --topbar-h: 44px;
   --facetbar-h: 36px;
+
+  --bgColor-inset: light-dark(#f6f8fa, #010409);
+  --bgColor-default: light-dark(#ffffff, #0d1117);
+  --bgColor-muted: light-dark(#f6f8fa, #151b23);
+  --bgColor-neutral-muted: light-dark(rgba(129, 139, 152, 0.14), rgba(101, 108, 118, 0.2));
+  --bgColor-neutral-hover: light-dark(rgba(129, 139, 152, 0.1), rgba(101, 108, 118, 0.12));
+  --bgColor-accent-muted: light-dark(#ddf4ff, rgba(56, 139, 253, 0.12));
+  --bgColor-success-muted: light-dark(#dafbe1, rgba(46, 160, 67, 0.15));
+  --bgColor-attention-muted: light-dark(#fff8c5, rgba(187, 128, 9, 0.15));
+  --bgColor-danger-muted: light-dark(#ffebe9, rgba(248, 81, 73, 0.12));
+  --bgColor-done-muted: light-dark(#fbefff, rgba(163, 113, 247, 0.15));
+
+  --fgColor-default: light-dark(#1f2328, #f0f6fc);
+  --fgColor-muted: light-dark(#59636e, #9198a1);
+  --fgColor-subtle: light-dark(#6e7781, #6e7681);
+  --fgColor-onEmphasis: #ffffff;
+  --fgColor-accent: light-dark(#0969da, #4493f8);
+  --fgColor-open: light-dark(#1a7f37, #3fb950);
+  --fgColor-done: light-dark(#8250df, #ab7df8);
+  --fgColor-attention: light-dark(#9a6700, #d29922);
+  --fgColor-danger: light-dark(#d1242f, #f85149);
+
+  --borderColor-default: light-dark(#d1d9e0, #3d444d);
+  --borderColor-subtle: light-dark(#e5ebf1, #262c36);
+  --borderColor-attention-emphasis: light-dark(#bf8700, #9e6a03);
+  --borderColor-danger-emphasis: light-dark(#cf222e, #da3633);
+  --underlineNav-borderColor-active: light-dark(#fd8c73, #f78166);
+
+  --control-bgColor-rest: light-dark(#f6f8fa, #212830);
+  --control-bgColor-hover: light-dark(#eff2f5, #262c36);
+  --control-bgColor-active: light-dark(#e6eaef, #2a313c);
+  --button-primary-bgColor-rest: light-dark(#1f883d, #238636);
+  --button-primary-bgColor-hover: light-dark(#1c8139, #2ea043);
+  --button-primary-bgColor-active: light-dark(#187735, #29903b);
+  --button-primary-borderColor: light-dark(rgba(31, 35, 40, 0.15), rgba(240, 246, 252, 0.1));
+  --button-danger-bgColor-hover: light-dark(#a40e26, #b62324);
+  --button-danger-bgColor-active: #8e1519;
+
+  --opt-gray: light-dark(#59636e, #9198a1);
+  --opt-blue: light-dark(#0969da, #4493f8);
+  --opt-green: light-dark(#1a7f37, #3fb950);
+  --opt-yellow: light-dark(#9a6700, #d29922);
+  --opt-orange: light-dark(#bc4c00, #f0883e);
+  --opt-red: light-dark(#cf222e, #f85149);
+  --opt-pink: light-dark(#bf3989, #db61a2);
+  --opt-purple: light-dark(#8250df, #ab7df8);
+
+  --syn-heading: light-dark(#0550ae, #79c0ff);
+  --syn-keyword: light-dark(#cf222e, #ff7b72);
+  --syn-string: light-dark(#0a3069, #a5d6ff);
+  --syn-comment: light-dark(#59636e, #8b949e);
+  --syn-code-bg: light-dark(rgba(175, 184, 193, 0.2), rgba(110, 118, 129, 0.22));
 }
 
 :root[data-color-mode="dark"] {
   color-scheme: dark;
-
-  --bgColor-inset: #010409;
-  --bgColor-default: #0d1117;
-  --bgColor-muted: #151b23;
-  --bgColor-neutral-muted: rgba(101, 108, 118, 0.2);
-  --bgColor-neutral-hover: rgba(101, 108, 118, 0.12);
-  --bgColor-accent-muted: rgba(56, 139, 253, 0.12);
-  --bgColor-success-muted: rgba(46, 160, 67, 0.15);
-  --bgColor-attention-muted: rgba(187, 128, 9, 0.15);
-  --bgColor-danger-muted: rgba(248, 81, 73, 0.12);
-  --bgColor-done-muted: rgba(163, 113, 247, 0.15);
-
-  --fgColor-default: #f0f6fc;
-  --fgColor-muted: #9198a1;
-  --fgColor-subtle: #6e7681;
-  --fgColor-onEmphasis: #ffffff;
-  --fgColor-accent: #4493f8;
-  --fgColor-open: #3fb950;
-  --fgColor-done: #ab7df8;
-  --fgColor-attention: #d29922;
-  --fgColor-danger: #f85149;
-
-  --borderColor-default: #3d444d;
-  --borderColor-subtle: #262c36;
-  --borderColor-attention-emphasis: #9e6a03;
-  --borderColor-danger-emphasis: #da3633;
-  --underlineNav-borderColor-active: #f78166;
-
-  --control-bgColor-rest: #212830;
-  --control-bgColor-hover: #262c36;
-  --control-bgColor-active: #2a313c;
-  --button-primary-bgColor-rest: #238636;
-  --button-primary-bgColor-hover: #2ea043;
-  --button-primary-bgColor-active: #29903b;
-  --button-primary-borderColor: rgba(240, 246, 252, 0.1);
-  --button-danger-bgColor-hover: #b62324;
-  --button-danger-bgColor-active: #8e1519;
-
-  --opt-gray: #9198a1;
-  --opt-blue: #4493f8;
-  --opt-green: #3fb950;
-  --opt-yellow: #d29922;
-  --opt-orange: #f0883e;
-  --opt-red: #f85149;
-  --opt-pink: #db61a2;
-  --opt-purple: #ab7df8;
-
-  --syn-heading: #79c0ff;
-  --syn-keyword: #ff7b72;
-  --syn-string: #a5d6ff;
-  --syn-comment: #8b949e;
-  --syn-code-bg: rgba(110, 118, 129, 0.22);
 }
 
 :root[data-color-mode="light"] {
   color-scheme: light;
-
-  --bgColor-inset: #f6f8fa;
-  --bgColor-default: #ffffff;
-  --bgColor-muted: #f6f8fa;
-  --bgColor-neutral-muted: rgba(129, 139, 152, 0.14);
-  --bgColor-neutral-hover: rgba(129, 139, 152, 0.1);
-  --bgColor-accent-muted: #ddf4ff;
-  --bgColor-success-muted: #dafbe1;
-  --bgColor-attention-muted: #fff8c5;
-  --bgColor-danger-muted: #ffebe9;
-  --bgColor-done-muted: #fbefff;
-
-  --fgColor-default: #1f2328;
-  --fgColor-muted: #59636e;
-  --fgColor-subtle: #6e7781;
-  --fgColor-onEmphasis: #ffffff;
-  --fgColor-accent: #0969da;
-  --fgColor-open: #1a7f37;
-  --fgColor-done: #8250df;
-  --fgColor-attention: #9a6700;
-  --fgColor-danger: #d1242f;
-
-  --borderColor-default: #d1d9e0;
-  --borderColor-subtle: #e5ebf1;
-  --borderColor-attention-emphasis: #bf8700;
-  --borderColor-danger-emphasis: #cf222e;
-  --underlineNav-borderColor-active: #fd8c73;
-
-  --control-bgColor-rest: #f6f8fa;
-  --control-bgColor-hover: #eff2f5;
-  --control-bgColor-active: #e6eaef;
-  --button-primary-bgColor-rest: #1f883d;
-  --button-primary-bgColor-hover: #1c8139;
-  --button-primary-bgColor-active: #187735;
-  --button-primary-borderColor: rgba(31, 35, 40, 0.15);
-  --button-danger-bgColor-hover: #a40e26;
-  --button-danger-bgColor-active: #8e1519;
-
-  --opt-gray: #59636e;
-  --opt-blue: #0969da;
-  --opt-green: #1a7f37;
-  --opt-yellow: #9a6700;
-  --opt-orange: #bc4c00;
-  --opt-red: #cf222e;
-  --opt-pink: #bf3989;
-  --opt-purple: #8250df;
-
-  --syn-heading: #0550ae;
-  --syn-keyword: #cf222e;
-  --syn-string: #0a3069;
-  --syn-comment: #59636e;
-  --syn-code-bg: rgba(175, 184, 193, 0.2);
 }

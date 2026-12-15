@@ -4,6 +4,8 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
   scroll-padding-top: 34px;
   background: var(--bgColor-default);
   container-type: inline-size;

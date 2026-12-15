@@ -1,6 +1,6 @@
 .app-component {
   display: grid;
-  grid-template-rows: auto var(--topbar-h) auto 1fr;
+  grid-template-rows: minmax(var(--topbar-h), auto) auto auto 1fr;
   height: 100dvh;
   overflow: hidden;
   background: var(--bgColor-default);
@@ -11,6 +11,8 @@
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     background: var(--bgColor-default);
     container-type: inline-size;
     container-name: detail;

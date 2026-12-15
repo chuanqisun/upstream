@@ -1,12 +1,19 @@
 .topbar-component {
+  --topbar-px: var(--s4);
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(240px, 560px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--s3);
-  padding: 0 var(--s4);
+  min-height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(var(--topbar-px), env(safe-area-inset-right, 0px)) 0 max(var(--topbar-px), env(safe-area-inset-left, 0px));
   background: var(--bgColor-inset);
   border-bottom: 1px solid var(--borderColor-subtle);
   min-width: 0;
+  user-select: none;
+
+  & .omnibox-component input {
+    user-select: text;
+  }
 
   & .brand {
     grid-column: 1;
@@ -146,9 +153,9 @@
 
 @media (max-width: 860px) {
   .topbar-component {
+    --topbar-px: var(--s3);
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--s2);
-    padding: 0 var(--s3);
 
     & .brand > span {
       display: none;
