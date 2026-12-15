@@ -17,7 +17,7 @@ export function initPwa(): () => void {
 
   const ac = new AbortController();
   defineUpdateElement();
-  const stopTheme = observeThemeColor();
+  const stopTheme = observeThemeColor(ac.signal);
 
   if ("serviceWorker" in navigator) {
     if (import.meta.env.DEV) {
@@ -80,21 +80,24 @@ function toHexColor(cssColor: string): string {
   return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function observeThemeColor(): () => void {
+function observeThemeColor(signal: AbortSignal): () => void {
   if (typeof document === "undefined") return () => {};
   const root = document.documentElement;
-  const sync = () => {
+  const sync = (force = false) => {
     if (!root.dataset.colorMode || typeof getComputedStyle !== "function") return;
     const bg = getComputedStyle(root).backgroundColor;
     if (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent") return;
     const hex = toHexColor(bg);
     for (const meta of document.querySelectorAll?.<HTMLMetaElement>('meta[name="theme-color"]') ?? []) {
+      if (force) meta.content = "";
       meta.content = hex;
     }
   };
   sync();
+  // Edge/Chromium on Linux can miss the initial <meta theme-color> on cold PWA launch.
+  window.addEventListener?.("load", () => window.requestAnimationFrame?.(() => !signal.aborted && sync(true)), { once: true, signal });
   if (typeof MutationObserver === "undefined") return () => {};
-  const observer = new MutationObserver(sync);
+  const observer = new MutationObserver(() => sync());
   observer.observe(root, { attributes: true, attributeFilter: ["data-color-mode"] });
   return () => observer.disconnect();
 }

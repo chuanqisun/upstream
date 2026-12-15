@@ -60,14 +60,30 @@ function stubBrowserEnv(
   const inset = parseTokensLightDark("--bgColor-inset");
   const swTarget = new EventTarget();
   const docTarget = new EventTarget();
+  const winTarget = new EventTarget();
   const reload = vi.fn();
   const getRegistrations = vi.fn(async () => opts.registrations ?? []);
   let visibilityState: DocumentVisibilityState = "visible";
   let onLine = opts.onLine ?? true;
   let colorMode: "dark" | "light" = "dark";
+  const rafQueue: FrameRequestCallback[] = [];
+  const themeWrites: string[][] = [[], []];
+  const makeMeta = (initial: string, media: string, log: string[]) => {
+    let val = initial;
+    return {
+      media,
+      get content() {
+        return val;
+      },
+      set content(next: string) {
+        val = next;
+        log.push(next);
+      },
+    };
+  };
   const themeMetas = [
-    { content: inset.dark, media: "(prefers-color-scheme: dark)" },
-    { content: inset.light, media: "(prefers-color-scheme: light)" },
+    makeMeta(inset.dark, "(prefers-color-scheme: dark)", themeWrites[0]),
+    makeMeta(inset.light, "(prefers-color-scheme: light)", themeWrites[1]),
   ];
   const observers = new Set<() => void>();
   const registry = new Map<string, CustomElementConstructor>();
@@ -112,7 +128,12 @@ function stubBrowserEnv(
   vi.stubGlobal("MutationObserver", FakeMutationObserver);
   vi.stubGlobal("customElements", { get: (n: string) => registry.get(n), define: (n: string, c: CustomElementConstructor) => registry.set(n, c) });
   vi.stubGlobal("getComputedStyle", () => ({ backgroundColor: hexToRgb(colorMode === "dark" ? inset.dark : inset.light) }));
-  vi.stubGlobal("window", { location: { reload } });
+  vi.stubGlobal("window", {
+    location: { reload },
+    requestAnimationFrame: (cb: FrameRequestCallback) => rafQueue.push(cb),
+    addEventListener: winTarget.addEventListener.bind(winTarget),
+    removeEventListener: winTarget.removeEventListener.bind(winTarget),
+  });
   vi.stubGlobal(
     "navigator",
     opts.hasSw === false
@@ -145,8 +166,13 @@ function stubBrowserEnv(
     reload,
     getRegistrations,
     themeMetas,
+    themeWrites,
     registry,
     observers,
+    flushRaf: () => {
+      for (const cb of rafQueue.splice(0)) cb(0);
+    },
+    dispatchLoad: () => winTarget.dispatchEvent(new Event("load")),
     dispatchControllerChange: () => swTarget.dispatchEvent(new Event("controllerchange")),
     setVisibility: (s: DocumentVisibilityState) => {
       visibilityState = s;
@@ -335,6 +361,22 @@ describe("PWA progressive enhancement module (src/pwa.ts)", () => {
     env.setColorMode("dark");
     expect(env.themeMetas.map((m) => m.content)).toEqual([env.inset.dark, env.inset.dark]);
     expect(registerSWSpy).not.toHaveBeenCalled();
+
+    dispose();
+    expect(env.observers.size).toBe(0);
+  });
+
+  it("re-applies theme-color on load + animation frame so cold-launched PWAs repaint native chrome", () => {
+    const env = stubBrowserEnv({ hasSw: false });
+    dispose = initPwa();
+
+    expect(env.themeWrites).toEqual([[env.inset.dark], [env.inset.dark]]);
+    env.dispatchLoad();
+    env.flushRaf();
+    expect(env.themeWrites).toEqual([
+      [env.inset.dark, "", env.inset.dark],
+      [env.inset.dark, "", env.inset.dark],
+    ]);
 
     dispose();
     expect(env.observers.size).toBe(0);
