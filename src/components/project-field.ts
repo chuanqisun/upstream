@@ -51,10 +51,6 @@ export function renderLabelPill(name: string, labelMap?: ReadonlyMap<string, Lab
   return renderPill({ label: name, color: labelColorCss(labelMap?.get(name.toLowerCase())?.color), dot: true });
 }
 
-export function renderOptionPill(field: ProjectFieldRecord | undefined, value: string): TemplateResult {
-  return renderPill({ label: value, color: optionColorCss(field, value) });
-}
-
 export function itemStateMeta(item: Pick<KnowledgeItem, "state" | "issueNumber" | "itemType">): {
   kind: "OPEN" | "CLOSED" | "DRAFT";
   label: string;
@@ -92,17 +88,11 @@ export function renderFieldValue(field: ProjectFieldRecord | undefined, val: Fie
   if (!formatted) return html`<span class="empty-val">—</span>`;
 
   if (field?.dataType === "SINGLE_SELECT" && typeof val === "string") {
-    return renderOptionPill(field, val);
+    return renderPill({ label: val, color: optionColorCss(field, val) });
   }
   if (field?.dataType === "MULTI_SELECT" && Array.isArray(val)) {
-    if (opts?.compact) {
-      return html`
-        <div class="pill-row">
-          ${val.slice(0, 2).map((v) => renderOptionPill(field, v))} ${val.length > 2 ? html`<span class="counter">+${val.length - 2}</span>` : nothing}
-        </div>
-      `;
-    }
-    return html`<div class="pill-wrap">${val.map((v) => renderOptionPill(field, v))}</div>`;
+    const pills = val.map((v) => renderPill({ label: v, color: optionColorCss(field, v) }));
+    return opts?.compact ? html`<div class="pill-row" title=${val.join(", ")}>${pills}</div>` : html`<div class="pill-wrap">${pills}</div>`;
   }
   if (opts?.compact) return formatted;
   if (field?.dataType === "TEXT" || (!field && typeof val === "string")) {

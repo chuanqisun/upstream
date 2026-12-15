@@ -207,13 +207,6 @@
           color: var(--fgColor-muted);
         }
 
-        & .pill-row {
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          overflow: hidden;
-        }
-
         & .empty-val {
           color: var(--fgColor-subtle);
         }

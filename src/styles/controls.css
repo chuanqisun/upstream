@@ -129,6 +129,8 @@
   align-items: center;
   gap: 6px;
   height: 20px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 8px;
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
@@ -148,6 +150,11 @@
   }
 
   & .lbl {
+    min-width: 0;
+    padding-block: 3px;
+    margin-block: -3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-box: trim-both cap alphabetic;
   }
 }
@@ -367,6 +374,41 @@
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+}
+
+@property --pill-fade-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@keyframes pill-row-overflow {
+  from,
+  to {
+    --pill-fade-alpha: 0;
+  }
+}
+
+/* Single-line pill row: fades the right edge only when overflowing (0 JS).
+   Fade span scales with --pill-gap (5x) so even the worst-case boundary — where an offscreen
+   pill begins right after the trailing gap — still fades 4x gap of the last visible pill down
+   to 20% opacity, preventing any ambiguous silent clip. */
+.pill-row {
+  --pill-gap: 5px;
+  display: flex;
+  align-items: center;
+  gap: var(--pill-gap);
+  min-width: 0;
+  min-height: 20px;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--pill-gap) * 5), rgb(0 0 0 / var(--pill-fade-alpha)));
+  animation: pill-row-overflow linear;
+  animation-timeline: scroll(self inline);
+
+  & > .gh-label {
+    flex: 0 0 auto;
+    max-width: none;
+  }
 }
 
 /* Reserves bold (600) inline width so active/selected weight toggles cause zero layout shift */

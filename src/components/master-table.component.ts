@@ -191,12 +191,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
               <td class="col-labels">
                 ${
                   it.labels.length
-                    ? html`
-                        <div class="pill-row">
-                          ${it.labels.slice(0, 2).map((l) => renderLabelPill(l, labelMap))}
-                          ${it.labels.length > 2 ? html`<span class="counter">+${it.labels.length - 2}</span>` : nothing}
-                        </div>
-                      `
+                    ? html`<div class="pill-row" title=${it.labels.join(", ")}>${it.labels.map((l) => renderLabelPill(l, labelMap))}</div>`
                     : html`<span class="empty-val">—</span>`
                 }
               </td>

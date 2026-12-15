@@ -198,3 +198,4 @@ const App = component(() => {
 - **Granular interactivity**: Keep actions, effects, and reactive bindings in the smallest component that owns the affected UI
 - **Granular reactivity**: Observe each source near the binding it changes instead of observing one complex stream of complete templates
 - **Reactive props**: Pass observables to children that render reactive state instead of observing in the parent and passing snapshots
+- **Never truncate pill rows by item count**: Never slice variable-width pill/chip rows with hardcoded counts (`slice(0, N)`) or silently clip overflow. Render all pills inside `.pill-row` (with `title` listing all values), which applies a gap-scaled scroll-driven fade in `src/styles/controls.css`.
