@@ -73,6 +73,7 @@ const SCROLL_MIN_MS = 32;
 const SCROLL_EDGE_RESET_PX = 16;
 const RESIZE_TICK_PX = 16;
 const RESIZE_TICK_MIN_MS = 22;
+const WAKE_COOLDOWN_MS = 400;
 
 const HOVER_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id],summary,.filter-opt,.qm-opt,select:not(:disabled),.divider";
 const CLICK_SELECTOR = "button:not(:disabled),a[href],tbody tr[data-local-id]";
@@ -275,6 +276,40 @@ function attachDoc(doc: Document): void {
     cap,
   );
   doc.addEventListener("up-resize", (e: Event) => handleResizeEvent((e as CustomEvent<ResizeEventDetail>).detail), cap);
+
+  let wasHidden = doc.visibilityState === "hidden";
+  let lastWakeAt = -Infinity;
+  doc.addEventListener(
+    "visibilitychange",
+    () => {
+      if (doc.visibilityState === "hidden") {
+        wasHidden = true;
+        hoveredEl = null;
+        draggingScrollbarEl = null;
+        return;
+      }
+      if (doc.visibilityState !== "visible" || !wasHidden) return;
+      wasHidden = false;
+      if (!unlocked) return;
+      const now = performance.now();
+      if (now - lastWakeAt < WAKE_COOLDOWN_MS) return;
+      lastWakeAt = now;
+
+      const a = ensureAudio();
+      if (!a) return;
+      if (a.ctx.state === "running") {
+        playSfx("wake");
+      } else {
+        void a.ctx
+          .resume()
+          .then(() => {
+            if (!ac.signal.aborted && doc.visibilityState === "visible") playSfx("wake");
+          })
+          .catch(() => {});
+      }
+    },
+    { signal: ac.signal },
+  );
 }
 
 function handlePointerOver(e: PointerEvent): void {
@@ -413,7 +448,7 @@ function findMatchingElement(path: EventTarget[], selector: string): Element | n
 // =========================================================================
 
 export function playSfx(cue: SfxCue, phase?: SfxClickPhase): void {
-  if (!unlocked && (cue === "hover" || cue === "sync" || cue === "error")) return;
+  if (!unlocked && (cue === "hover" || cue === "sync" || cue === "error" || cue === "wake")) return;
   if (cue === "hover") {
     const now = performance.now();
     if (now - lastHoverAt < HOVER_COOLDOWN_MS) return;
@@ -576,6 +611,16 @@ export function playSfx(cue: SfxCue, phase?: SfxClickPhase): void {
         playGlass(a, { freq: gf, amp: 0.062, attack: 0.004, decay: 0.075, delay, subOctaveAmp: 0, shimmerAmp: 0, chamber: 0.16, hall: 0.12 });
         playAir(a, { fStart: 1250, q: 1.8, amp: 0.075, dur: 0.01, delay, chamber: 0.18 });
       }
+      return;
+
+    case "wake":
+      // Velvet Presence — gentle rising silk breath + clean E2->C2 pillow + soft Cmaj9 E4->B4 bloom
+      playAir(a, { fStart: 620, fEnd: 1550, q: 1.4, amp: 0.036, attack: 0.022, dur: 0.072, chamber: 0.12, hall: 0.24 });
+      playSub(a, { fStart: 82.41, fEnd: 65.41, dur: 0.11, amp: 0.14, attack: 0.014, sat: false, chamber: 0.12, hall: 0.14 });
+      playChord(a, [
+        { freq: 329.63, amp: 0.072, attack: 0.018, decay: 0.32, delay: 0.01, subOctaveAmp: 0.22, pan: -0.14, chamber: 0.14, hall: 0.36 },
+        { freq: 493.88, amp: 0.068, attack: 0.024, decay: 0.42, delay: 0.052, subOctaveAmp: 0.1, shimmerAmp: 0.1, pan: 0.16, chamber: 0.14, hall: 0.44 },
+      ]);
       return;
   }
 }

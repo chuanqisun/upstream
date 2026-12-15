@@ -751,6 +751,7 @@
           <button id="sb-save" class="btn btn-sm" type="button">Save</button>
           <button id="sb-sync" class="btn btn-sm" type="button">Sync</button>
           <button id="sb-err" class="btn btn-sm" type="button">Error</button>
+          <button id="sb-wake" class="btn btn-sm" type="button" title="Preview tab active wake cue (or switch tabs away &amp; back)">Wake</button>
         </div>
       </section>
 
@@ -891,6 +892,7 @@
           { id: "save", label: "Save / Post", role: "commit edit · comment · copy" },
           { id: "sync", label: "Sync Done", role: "remote caught up · resolve" },
           { id: "error", label: "Error", role: "conflict · blocked · failed" },
+          { id: "wake", label: "Tab Wake", role: "tab active · visibilitychange" },
         ];
 
         // =========================================================================
@@ -2638,6 +2640,27 @@
                   }
                 },
               },
+              wake: {
+                note: "Velvet presence · tab wake bloom",
+                src: "silk breath + E2→C2 + E4·B4 Cmaj9",
+                play: () => {
+                  playAir({ fStart: 620, fEnd: 1550, q: 1.4, amp: 0.036, attack: 0.022, dur: 0.072, chamber: 0.12, hall: 0.24 });
+                  playSub({ fStart: 82.41, fEnd: 65.41, dur: 0.11, amp: 0.14, attack: 0.014, sat: false, chamber: 0.12, hall: 0.14 });
+                  playGlass({ freq: 329.63, amp: 0.072, attack: 0.018, decay: 0.32, delay: 0.01, subOctaveAmp: 0.22, pan: -0.14, chamber: 0.14, hall: 0.36 });
+                  playGlass({
+                    freq: 493.88,
+                    amp: 0.068,
+                    attack: 0.024,
+                    decay: 0.42,
+                    delay: 0.052,
+                    subOctaveAmp: 0.1,
+                    shimmerAmp: 0.1,
+                    pan: 0.16,
+                    chamber: 0.14,
+                    hall: 0.44,
+                  });
+                },
+              },
             },
           },
         ];
@@ -2733,7 +2756,8 @@
             box.closest(".pad-cell")?.classList.toggle("is-picked", on);
           }
           for (const c of CONCEPTS) {
-            const allPicked = CUES.every((cue) => chosen.has(`${c.id}:${cue.id}`));
+            const avail = CUES.filter((cue) => c.cues[cue.id]);
+            const allPicked = avail.every((cue) => chosen.has(`${c.id}:${cue.id}`));
             const btn = document.querySelector(`.pick-all-btn[data-concept="${c.id}"]`);
             if (btn) btn.textContent = allPicked ? "Unpick Set" : "Pick Set";
           }
@@ -2752,7 +2776,7 @@
             return [
               `Upstream Sound Selection (active concept: ${c.num} ${c.name} — no individual picks)`,
               mix,
-              ...CUES.map((cue) => `- ${cue.id}: ${c.id}/${cue.id} (${c.cues[cue.id].note} · ${c.cues[cue.id].src})`),
+              ...CUES.filter((cue) => c.cues[cue.id]).map((cue) => `- ${cue.id}: ${c.id}/${cue.id} (${c.cues[cue.id].note} · ${c.cues[cue.id].src})`),
             ].join("\n");
           }
 
@@ -2799,8 +2823,9 @@
 
           head.querySelector(".flow-btn").addEventListener("click", () => void playFlow(c, statusEl));
           head.querySelector(".pick-all-btn").addEventListener("click", () => {
-            const allPicked = CUES.every((cue) => chosen.has(`${c.id}:${cue.id}`));
-            for (const cue of CUES) {
+            const avail = CUES.filter((cue) => c.cues[cue.id]);
+            const allPicked = avail.every((cue) => chosen.has(`${c.id}:${cue.id}`));
+            for (const cue of avail) {
               const key = `${c.id}:${cue.id}`;
               const def = c.cues[cue.id];
               if (allPicked) chosen.delete(key);
@@ -2814,6 +2839,7 @@
 
           for (const cue of CUES) {
             const def = c.cues[cue.id];
+            if (!def) continue;
             const key = `${c.id}:${cue.id}`;
             const cell = document.createElement("div");
             cell.className = "pad-cell";
@@ -2987,11 +3013,46 @@
           ["sb-save", "save"],
           ["sb-sync", "sync"],
           ["sb-err", "error"],
+          ["sb-wake", "wake"],
         ]) {
           const el = document.getElementById(id);
           el.addEventListener("pointerenter", () => triggerCue(activeConceptId, "hover", "hover-auto"));
-          el.addEventListener("click", () => triggerCue(activeConceptId, cue));
+          el.addEventListener("click", () => {
+            const targetId = byId.get(activeConceptId)?.cues[cue] ? activeConceptId : "upstream-signature";
+            triggerCue(targetId, cue);
+          });
         }
+
+        // Live Page Visibility preview: switch browser tabs away & back after clicking any pad
+        let sbWasHidden = document.visibilityState === "hidden";
+        let sbLastWakeAt = -Infinity;
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") {
+            sbWasHidden = true;
+            return;
+          }
+          if (document.visibilityState !== "visible" || !sbWasHidden || !ctx) return;
+          sbWasHidden = false;
+          const now = performance.now();
+          if (now - sbLastWakeAt < 400) return;
+          sbLastWakeAt = now;
+          const fire = () => {
+            if (document.visibilityState !== "visible") return;
+            const targetId = byId.get(activeConceptId)?.cues.wake ? activeConceptId : "upstream-signature";
+            triggerCue(targetId, "wake");
+            const btn = document.querySelector(`.pad-btn[data-concept="${targetId}"][data-cue="wake"]`);
+            if (btn) {
+              btn.classList.add("is-firing");
+              setTimeout(() => btn.classList.remove("is-firing"), 200);
+            }
+          };
+          if (ctx.state === "running") fire();
+          else
+            void ctx
+              .resume()
+              .then(fire)
+              .catch(() => {});
+        });
 
         document.getElementById("active-concept-name").textContent = `${byId.get(activeConceptId).num} · ${byId.get(activeConceptId).name}`;
 
