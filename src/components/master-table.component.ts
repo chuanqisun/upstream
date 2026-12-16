@@ -2,7 +2,15 @@ import { html, nothing } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
 import { combineLatest, map, Observable } from "rxjs";
-import { formatFieldValue, formatItemNum, getItemUpdatedAt, type KnowledgeItemSummary, type LabelRecord, type ProjectFieldRecord } from "../domain/item";
+import {
+  formatFieldValue,
+  formatItemNum,
+  formatItemTitle,
+  getItemUpdatedAt,
+  type KnowledgeItemSummary,
+  type LabelRecord,
+  type ProjectFieldRecord,
+} from "../domain/item";
 import { fieldSortKey, type SortDir, type SortKey, type SortState } from "../domain/view-filter";
 import { component, derive, icon, observe, onIntersect, roving, withEffect } from "../ui-kit";
 import "./master-table.component.css";
@@ -14,7 +22,6 @@ export interface MasterTableProps {
   labelMap$: Observable<ReadonlyMap<string, LabelRecord>>;
   sort$: Observable<SortState | null>;
   selectedLocalId$: Observable<string | null>;
-  isDetailReadMode$: Observable<boolean>;
   isConfigured$: Observable<boolean>;
   onSelect: (item: KnowledgeItemSummary) => void;
   onStepSelection: (delta: 1 | -1) => void;
@@ -52,8 +59,9 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   let tbodyEl: HTMLElement | null = null;
   let activeSelectionId: string | null = null;
 
-  const activeSelectedId$ = derive([props.selectedLocalId$, props.isDetailReadMode$], (id, isRead) => (isRead ? id : null));
-  const activeDescendant$ = derive([activeSelectedId$, props.list$], (id, { items }) => (id && items.some((it) => it.localId === id) ? `row-${id}` : nothing));
+  const activeDescendant$ = derive([props.selectedLocalId$, props.list$], (id, { items }) =>
+    id && items.some((it) => it.localId === id) ? `row-${id}` : nothing,
+  );
 
   function syncSelectedRowDom(nextId: string | null, scrollIntoView: boolean): void {
     activeSelectionId = nextId;
@@ -147,6 +155,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
           const firstColVal = columns[0] ? formatFieldValue(it.fields[columns[0].id]) : "";
           const compactMeta = [it.labels.join(", "), firstColVal].filter(Boolean).join(" · ") || "—";
           const isSentinel = idx === sentinelIdx;
+          const hasTitle = Boolean(it.title.trim());
           const updatedIso = getItemUpdatedAt(it);
           const updated = formatRelativeTime(updatedIso, nowMs);
           return html`
@@ -163,7 +172,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
                 <span class="num-cell">${renderItemStateIcon(it)}<span class="tabular">${formatNumCell(it)}</span></span>
               </td>
               <td class="col-title">
-                <span class="title-text">${it.title}</span>
+                <span class=${hasTitle ? "title-text" : "title-text is-untitled"}>${formatItemTitle(it)}</span>
                 <span class="compact-meta">${compactMeta}</span>
               </td>
               <td class="col-labels">
@@ -232,7 +241,7 @@ export const MasterTableComponent = component((props: MasterTableProps) => {
   // O(1) DOM selection highlight + auto-scroll without re-rendering any table rows
   const selectionEffect$ = new Observable<void>(() => {
     let prevId: string | null = null;
-    const sub = activeSelectedId$.subscribe((id) => {
+    const sub = props.selectedLocalId$.subscribe((id) => {
       const changed = id !== prevId;
       prevId = id;
       syncSelectedRowDom(id, changed);

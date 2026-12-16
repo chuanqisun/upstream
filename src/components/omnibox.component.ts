@@ -2,7 +2,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { ref } from "lit/directives/ref.js";
 import { BehaviorSubject, catchError, EMPTY, from, map, Observable, scan, shareReplay, startWith, Subject, switchMap, tap } from "rxjs";
 import { playSfx } from "../audio/sfx";
-import { formatFieldValue, formatItemNum, type KnowledgeItem } from "../domain/item";
+import { formatFieldValue, formatItemNum, formatItemTitle, type KnowledgeItem } from "../domain/item";
 import { escapeRegExp, normalizeUrlForDedup } from "../domain/text";
 import { component, derive, icon, observe, withEffect } from "../ui-kit";
 import "./omnibox.component.css";
@@ -50,7 +50,7 @@ function buildSearchResult(raw: string, hits: KnowledgeItem[], elapsedMs: number
     kind: "create",
     query: raw,
     label: raw ? `Create "${raw.slice(0, 56)}${raw.length > 56 ? "…" : ""}"` : "New item…",
-    exactNote: exactDup ? `Duplicate of ${formatItemNum(exactDup, "Draft")}` : "",
+    exactNote: exactDup ? `Duplicate of ${formatItemNum(exactDup)}` : "",
   };
   const itemOpts: QuickOption[] = hits.map((item) => ({ kind: "item", item, isExact: exactDup?.localId === item.localId, tokens }));
   const prioritizeCreate = Boolean(raw && !exactDup && (hits.length === 0 || /^https?:\/\//i.test(raw) || raw.length > 32));
@@ -137,11 +137,16 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
       options.map((opt, idx) => {
         const isCreate = opt.kind === "create";
         const iconTpl = isCreate ? html`<span class="qm-ic-create">${icon("plus")}</span>` : renderItemStateIcon(opt.item);
-        const titleTpl = isCreate ? opt.label : html`${highlight(opt.item.title, opt.tokens)}${opt.isExact ? " [EXACT]" : nothing}`;
+        const titleTpl = isCreate ? opt.label : html`${highlight(formatItemTitle(opt.item), opt.tokens)}${opt.isExact ? " [EXACT]" : nothing}`;
         const subTpl = isCreate ? opt.exactNote : opt.item.body ? highlight(opt.item.body.slice(0, 88), opt.tokens) : "";
         const meta = isCreate
           ? "NEW"
-          : [formatItemNum(opt.item), opt.item.labels[0] || Object.values(opt.item.fields).map(formatFieldValue).find(Boolean)].filter(Boolean).join(" · ");
+          : [
+              opt.item.syncStatus === "draft" ? "DRAFT" : formatItemNum(opt.item),
+              opt.item.labels[0] || Object.values(opt.item.fields).map(formatFieldValue).find(Boolean),
+            ]
+              .filter(Boolean)
+              .join(" · ");
 
         return html`
           <li

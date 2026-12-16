@@ -89,10 +89,10 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
     }
   }
 
-  // Reactive outgoing counts: switchMap cancels superseded count queries automatically
+  // Reactive outgoing counts: every conflict transition also updates outbox, so draft/item-only writes skip recounting
   const countsSub: Subscription = opts.db.tableChanges$
     .pipe(
-      filter((tables) => tables.includes("outbox") || tables.includes("items")),
+      filter((tables) => tables.includes("outbox")),
       switchMap(() => from(getOutboxCounts(opts.db))),
     )
     .subscribe((outgoing) => patchStatus((prev) => ({ ...prev, outgoing })));

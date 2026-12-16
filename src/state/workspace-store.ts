@@ -1,11 +1,12 @@
-import { BehaviorSubject, distinctUntilChanged, filter, from, of, shareReplay, startWith, Subject, switchMap, type Observable } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, EMPTY, filter, from, of, shareReplay, startWith, Subject, switchMap, type Observable } from "rxjs";
 import { createLocalComment, discardLocalComment, getCommentsForItem, retryFailedComment } from "../db/comments";
 import {
-  createLocalItem,
-  createLocalLabel,
+  discardLocalDraft,
+  publishLocalDraft,
   resolveItemConflict,
   retryFailedItem,
   revertItemToServerState,
+  saveLocalDraft,
   updateLocalItem,
   type ConflictResolution,
 } from "../db/mutations";
@@ -25,7 +26,17 @@ import {
   searchItemsFts,
 } from "../db/queries";
 import { createWorkerSqliteDb } from "../db/worker-db";
-import type { CommentRecord, ItemDraft, ItemRef, ItemSnapshot, KnowledgeItem, KnowledgeItemSummary, LabelRecord, ProjectFieldRecord } from "../domain/item";
+import {
+  extractSnapshot,
+  type CommentRecord,
+  type ItemDraft,
+  type ItemRef,
+  type ItemSnapshot,
+  type KnowledgeItem,
+  type KnowledgeItemSummary,
+  type LabelRecord,
+  type ProjectFieldRecord,
+} from "../domain/item";
 import { createGitHubClient } from "../github/client";
 import { validateBootstrapPermissions } from "../github/mapper";
 import type { GitHubConfig, GitHubGateway } from "../github/types";
@@ -59,6 +70,8 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
   const config$ = new BehaviorSubject<GitHubConfig>(deps?.initialConfig ?? loadGitHubConfig());
   let cachedGateway: GitHubGateway | null = null;
   let suppressAutoStart = false;
+  const pendingDrafts = new Map<string, { seq: number; snap: ItemSnapshot; savedAt: string | null }>();
+  let draftWriteSeq = 0;
 
   function getGateway(): GitHubGateway | null {
     const cfg = config$.value;
@@ -146,6 +159,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
   async function resetLocalStorage(): Promise<void> {
     suppressAutoStart = true;
     try {
+      pendingDrafts.clear();
       await db.resetDatabase();
       await mediaStore.clear();
       mediaResolver.revokeAll();
@@ -180,6 +194,8 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
         switchMap(({ ref, item }) => {
           if (!ref) return of(null);
           if (item) return of(item);
+          // Skip redundant DB fallback while a newly materialized draft is still flushing to itemsByRef$
+          if (ref.startsWith("local:") && pendingDrafts.get(ref.slice(6))?.savedAt === null) return EMPTY;
           return from(resolveItemRef(ref).then((found) => (found ? { ...found, outgoingCount: 0, incomingCount: 0 } : null)));
         }),
         distinctUntilChanged(isSameItemSummary),
@@ -225,14 +241,49 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
 
     discardComment: (commentLocalId: string) => discardLocalComment(db, commentLocalId),
 
-    searchFts: (query: string, limit = 8) => searchItemsFts(db, query, limit),
+    searchFts: (query: string, limit = 8, opts?: { includeDrafts?: boolean }) => searchItemsFts(db, query, limit, opts),
     findDuplicates: (input: { texts?: readonly string[]; title?: string; excludeLocalId?: string }) => findPotentialDuplicates(db, input),
     resolveItemRef,
 
-    async createItem(draft: ItemDraft) {
-      const item = await createLocalItem(db, draft);
+    async saveDraft(localId: string, draft: ItemDraft): Promise<string> {
+      const seq = ++draftWriteSeq;
+      const snap = extractSnapshot(draft);
+      pendingDrafts.set(localId, { seq, snap, savedAt: null });
+      try {
+        const savedAt = await saveLocalDraft(db, localId, snap);
+        const cur = pendingDrafts.get(localId);
+        if (cur?.seq === seq) cur.savedAt = savedAt;
+        return savedAt;
+      } catch (err) {
+        if (pendingDrafts.get(localId)?.seq === seq) pendingDrafts.delete(localId);
+        throw err;
+      }
+    },
+
+    getPendingDraft(localId: string, dbLocalUpdatedAt: string): ItemSnapshot | null {
+      const entry = pendingDrafts.get(localId);
+      if (!entry) return null;
+      if (entry.savedAt !== null && dbLocalUpdatedAt >= entry.savedAt) {
+        pendingDrafts.delete(localId);
+        return null;
+      }
+      return entry.snap;
+    },
+
+    async publishDraft(localId: string, draft: ItemDraft) {
+      pendingDrafts.delete(localId);
+      const item = await publishLocalDraft(db, localId, draft);
       syncEngine.schedulePush();
       return item;
+    },
+
+    async discardDraft(localId: string) {
+      pendingDrafts.delete(localId);
+      const res = await discardLocalDraft(db, localId);
+      for (const filename of res.orphanMediaFilenames) {
+        await mediaStore.remove(filename);
+      }
+      return res.deleted;
     },
 
     async updateItem(localId: string, patch: Partial<ItemSnapshot>) {
@@ -241,15 +292,9 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
       return item;
     },
 
-    async createLabel(name: string) {
-      const label = await createLocalLabel(db, { name });
-      syncEngine.schedulePush();
-      return label;
-    },
-
-    async attachImage(file: File) {
-      const asset = await saveLocalMedia(db, mediaStore, new Uint8Array(await file.arrayBuffer()), file.type || "image/png");
-      syncEngine.schedulePush();
+    async attachImage(file: File, opts?: { deferUpload?: boolean }) {
+      const asset = await saveLocalMedia(db, mediaStore, new Uint8Array(await file.arrayBuffer()), file.type || "image/png", new Date(), opts);
+      if (!opts?.deferUpload) syncEngine.schedulePush();
       return asset;
     },
 
@@ -318,7 +363,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
         `SELECT
           (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size) AS byteSize,
           (SELECT freelist_count FROM pragma_freelist_count) * (SELECT page_size FROM pragma_page_size) AS freeBytes,
-          (SELECT COUNT(*) FROM items) AS itemCount`,
+          (SELECT COUNT(*) FROM items WHERE sync_status != 'draft') AS itemCount`,
       );
       const r = rows[0];
       return { byteSize: Number(r?.byteSize ?? 0), freeBytes: Number(r?.freeBytes ?? 0), itemCount: Number(r?.itemCount ?? 0) };
@@ -330,6 +375,7 @@ export function createWorkspaceStore(deps?: { db?: DatabasePort; mediaStore?: Me
       await syncEngine.waitForIdle();
       suppressAutoStart = true;
       try {
+        pendingDrafts.clear();
         await db.importBytes(bytes);
         await mediaStore.clear();
         mediaResolver.revokeAll();

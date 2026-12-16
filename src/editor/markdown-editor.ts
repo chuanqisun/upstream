@@ -24,6 +24,7 @@ export interface MarkdownEditorOptions {
 
 export interface MarkdownEditorHandle {
   setValue(next: string): void;
+  reset(next: string): void;
   setDisabled(disabled: boolean): void;
   focus(): void;
   destroy(): void;
@@ -48,13 +49,12 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
   const root = rootNode instanceof Document || rootNode instanceof ShadowRoot ? rootNode : document;
   const editableComp = new Compartment();
   const editableExt = (disabled: boolean) => [EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)];
+  let isDisabled = Boolean(opts.disabled);
 
-  const view = new EditorView({
-    parent: container,
-    root,
-    state: EditorState.create({
-      doc: opts.initialValue,
-      selection: opts.initialSelection,
+  const createState = (doc: string, selection?: { anchor: number; head: number }) =>
+    EditorState.create({
+      doc,
+      selection,
       extensions: [
         history(),
         Prec.highest(
@@ -70,7 +70,7 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
           ]),
         ),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        editableComp.of(editableExt(Boolean(opts.disabled))),
+        editableComp.of(editableExt(isDisabled)),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(primerHighlight),
         EditorView.lineWrapping,
@@ -81,7 +81,12 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
           if (update.docChanged) opts.onChange(update.state.doc.toString());
         }),
       ],
-    }),
+    });
+
+  const view = new EditorView({
+    parent: container,
+    root,
+    state: createState(opts.initialValue, opts.initialSelection),
   });
 
   return {
@@ -89,7 +94,11 @@ export function mountMarkdownEditor(container: HTMLElement, opts: MarkdownEditor
       const current = view.state.doc.toString();
       if (current !== next) view.dispatch({ changes: { from: 0, to: current.length, insert: next } });
     },
+    reset(next: string) {
+      view.setState(createState(next));
+    },
     setDisabled(disabled: boolean) {
+      isDisabled = disabled;
       view.dispatch({ effects: editableComp.reconfigure(editableExt(disabled)) });
     },
     focus() {

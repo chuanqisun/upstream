@@ -71,7 +71,7 @@ describe("marked GFM -> Lit renderer", () => {
     expect(out).not.toContain("javascript:");
     expect(out).toContain("href=https://example.com");
     expect(out).toContain('href=./?item=local%3Aabc123 class="ref-chip"');
-    expect(out).toContain("@Draft: Draft Title</a>");
+    expect(out).toContain("@Local: Draft Title</a>");
   });
 
   it("renders opfs images and <details> blocks safely", () => {

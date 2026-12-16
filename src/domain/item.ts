@@ -1,4 +1,4 @@
-export type SyncItemStatus = "synced" | "pending_create" | "pending_update" | "conflict" | "error";
+export type SyncItemStatus = "draft" | "synced" | "pending_create" | "pending_update" | "conflict" | "error";
 
 export type CommentSyncStatus = "synced" | "pending_create" | "error";
 
@@ -271,8 +271,21 @@ export function isSameSnapshot(a: ItemSnapshot, b: ItemSnapshot): boolean {
   return allMergeKeys(a, b).every((k) => isSameValue(getSnapshotValue(a, k), getSnapshotValue(b, k)));
 }
 
-export function formatItemNum(item: Pick<KnowledgeItem, "issueNumber">, draftLabel = "draft"): string {
-  return item.issueNumber != null ? `#${item.issueNumber}` : draftLabel;
+export function hasDraftContent(draft: ItemSnapshot, baseline: ItemSnapshot | null): boolean {
+  if (draft.title.trim().length > 0 || draft.body.trim().length > 0) return true;
+  if (baseline) return !isSameSnapshot(draft, baseline);
+  return draft.labels.length > 0 || Object.keys(normalizeFieldsMap(draft.fields)).length > 0;
+}
+
+export function formatItemTitle(item: Pick<KnowledgeItem, "title" | "syncStatus">): string {
+  const trimmed = item.title.trim();
+  if (trimmed) return trimmed;
+  return item.syncStatus === "draft" ? "Untitled draft" : "Untitled";
+}
+
+export function formatItemNum(item: Pick<KnowledgeItem, "issueNumber"> & { syncStatus?: SyncItemStatus }): string {
+  if (item.issueNumber != null) return `#${item.issueNumber}`;
+  return item.syncStatus === "draft" ? "draft" : "local";
 }
 
 export function itemRefFromItem(item: Pick<KnowledgeItem, "localId" | "issueNumber">): ItemRef {

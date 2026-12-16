@@ -61,6 +61,12 @@ export class UpMarkdownEditorElement extends BaseElement {
     if (!this.mountRequested) this.tryMount();
   }
 
+  reset(next?: string): void {
+    if (next !== undefined) this._value = next;
+    if (this.stubEl) this.stubEl.value = this._value;
+    this.handle?.reset(this._value);
+  }
+
   attributeChangedCallback(name: string): void {
     if (name !== "disabled") return;
     if (this.stubEl) this.stubEl.disabled = this.disabled;

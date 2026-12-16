@@ -591,7 +591,6 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
       /markdown-editor-.*\.js$/,
       /detail-form\.component-.*\.js$/,
       /settings-dialog\.component-.*\.js$/,
-      /preview-dialog\.component-.*\.js$/,
       /engine-.*\.js$/,
     ]) {
       expect(urls.some((u) => pat.test(u))).toBe(true);
@@ -638,7 +637,6 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
       /^detail-form\.component-.*\.js$/,
       /^markdown-editor-.*\.js$/,
       /^settings-dialog\.component-.*\.js$/,
-      /^preview-dialog\.component-.*\.js$/,
       /^engine-.*\.js$/,
     ]) {
       const f = findAsset(re);

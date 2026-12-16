@@ -1,10 +1,13 @@
 import { BehaviorSubject, combineLatest, distinctUntilChanged, filter, ignoreElements, map, merge, Observable, Subject, tap } from "rxjs";
 import { installSfxDelegation, isSfxEnabled, playSfx, setSfxEnabled } from "../audio/sfx";
+import type { DbLockState } from "../db/port";
 import {
   extractSnapshot,
+  hasDraftContent,
   itemRefFromItem,
   type ItemDraft,
   type ItemRef,
+  type ItemSnapshot,
   type KnowledgeItem,
   type KnowledgeItemSummary,
   type LabelRecord,
@@ -31,6 +34,8 @@ import type { WorkspaceStore } from "./workspace-store";
 
 const INITIAL_LIMIT = 60;
 const PAGE_INCREMENT = 60;
+const DRAFT_DEBOUNCE_MS = 250;
+const DRAFT_MAX_WAIT_MS = 1000;
 const POS_INT_RE = /^[1-9]\d{0,9}$/;
 const ITEM_REF_RE = /^(?:[1-9]\d{0,9}|local:[A-Za-z0-9_-]{1,64})$/;
 const FOCUSABLE_SEL = ':is(a[href],[tabindex],:is(button,input,select,textarea):not(:disabled)):not([tabindex="-1"])';
@@ -55,15 +60,29 @@ const sortCodec: UrlCodec<SortState | null> = {
   equals: (a, b) => a?.key === b?.key && a?.dir === b?.dir,
 };
 
-export type DialogName = "settings" | "preview" | null;
+export type DialogName = "settings" | null;
 export type SyncPulseKind = "synced" | "error" | null;
+export type DraftSaveState = "blank" | "saving" | "saved";
 
-export interface DetailFormSession {
+export interface DraftFormSession {
   id: number;
-  mode: "create" | "edit";
-  editingLocalId: string | null;
+  mode: "draft";
+  localId: string | null;
   draft: ItemDraft;
+  baseline: ItemSnapshot | null;
+  saveState: DraftSaveState;
+  autoFocus: boolean;
 }
+
+export interface EditFormSession {
+  id: number;
+  mode: "edit";
+  localId: string;
+  draft: ItemDraft;
+  autoFocus: boolean;
+}
+
+export type DetailFormSession = DraftFormSession | EditFormSession;
 
 export type UiStore = ReturnType<typeof createUiStore>;
 
@@ -91,6 +110,75 @@ export function createUiStore(workspace: WorkspaceStore) {
   let formSessionSeq = 0;
   let manualSyncRequested = false;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let autosaveMaxTimer: ReturnType<typeof setTimeout> | null = null;
+  let dirtyDraftLocalId: string | null = null;
+  let latestLockState: DbLockState = "ready";
+  let pendingDraftFocusId: string | null = null;
+
+  function clearAutosave(): void {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    if (autosaveMaxTimer) {
+      clearTimeout(autosaveMaxTimer);
+      autosaveMaxTimer = null;
+    }
+    dirtyDraftLocalId = null;
+  }
+
+  function persistDraftNow(localId: string, snap: ItemSnapshot): Promise<void> {
+    clearAutosave();
+    if (latestLockState !== "ready") return Promise.resolve();
+    return workspace
+      .saveDraft(localId, snap)
+      .then(() => {
+        const cur = formSession$.value;
+        if (cur?.mode === "draft" && cur.localId === localId && dirtyDraftLocalId !== localId && cur.saveState !== "saved") {
+          formSession$.next({ ...cur, saveState: "saved" });
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  function scheduleDraftAutosave(localId: string, immediate = false): void {
+    dirtyDraftLocalId = localId;
+    const flush = () => {
+      const cur = formSession$.value;
+      if (cur?.mode === "draft" && cur.localId === localId) void persistDraftNow(localId, extractSnapshot(cur.draft));
+      else clearAutosave();
+    };
+    if (immediate) return flush();
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flush, DRAFT_DEBOUNCE_MS);
+    if (!autosaveMaxTimer) autosaveMaxTimer = setTimeout(flush, DRAFT_MAX_WAIT_MS);
+  }
+
+  function flushActiveDraft(): Promise<void> {
+    const cur = formSession$.value;
+    if (cur?.mode === "draft" && cur.localId && dirtyDraftLocalId === cur.localId) {
+      return persistDraftNow(cur.localId, extractSnapshot(cur.draft));
+    }
+    if (cur?.mode !== "draft" || !cur.localId) clearAutosave();
+    return Promise.resolve();
+  }
+
+  function suspendActiveDraft(): void {
+    const cur = formSession$.value;
+    const hadPending = Boolean(cur?.mode === "draft" && cur.localId && dirtyDraftLocalId === cur.localId);
+    clearAutosave();
+    if (cur?.mode !== "draft" || !cur.localId) return;
+    if (!hasDraftContent(cur.draft, cur.baseline)) void workspace.discardDraft(cur.localId);
+    else if (hadPending) void persistDraftNow(cur.localId, extractSnapshot(cur.draft));
+  }
+
+  function materializeDraft(session: DraftFormSession, draft: ItemDraft): void {
+    const localId = crypto.randomUUID();
+    formSession$.next({ ...session, localId, draft, saveState: "saving" });
+    void persistDraftNow(localId, extractSnapshot(draft));
+    selectedItemRef$.next(`local:${localId}`, "push");
+  }
 
   function triggerSyncPulse(kind: Exclude<SyncPulseKind, null>): void {
     if (pulseTimer) clearTimeout(pulseTimer);
@@ -113,7 +201,7 @@ export function createUiStore(workspace: WorkspaceStore) {
     for (const v of views)
       counts.set(
         v.number,
-        items.reduce((acc, it) => (matchesViewFilter(it, v.filter, fields) ? acc + 1 : acc), 0),
+        items.reduce((acc, it) => (it.syncStatus !== "draft" && matchesViewFilter(it, v.filter, fields) ? acc + 1 : acc), 0),
       );
     return counts as ReadonlyMap<number | null, number>;
   });
@@ -124,13 +212,24 @@ export function createUiStore(workspace: WorkspaceStore) {
     [workspace.allItems$, activeView$, workspace.fields$, primaryField$, primaryFilterValues$, sort$],
     (allItems, view, fields, primaryField, primaryVals, sort) => {
       const filtered = allItems.filter((it) => {
-        if (view && !matchesViewFilter(it, view.filter, fields)) return false;
+        if (view) {
+          if (it.syncStatus === "draft") return false;
+          if (!matchesViewFilter(it, view.filter, fields)) return false;
+        }
         if (primaryField && primaryVals.size > 0) {
           const val = it.fields[primaryField.id];
           if (typeof val !== "string" || !primaryVals.has(val.toLowerCase())) return false;
         }
         return true;
       });
+      if (!sort) return filtered;
+      if (!view) {
+        const drafts = filtered.filter((it) => it.syncStatus === "draft");
+        if (drafts.length > 0) {
+          const rest = filtered.filter((it) => it.syncStatus !== "draft");
+          return [...drafts, ...sortItems(rest, sort, fields)];
+        }
+      }
       return sortItems(filtered, sort, fields);
     },
   );
@@ -140,8 +239,12 @@ export function createUiStore(workspace: WorkspaceStore) {
   const isDetailReadMode$ = slice(formSession$, (f) => f === null);
   const activeFormSession$ = formSession$.pipe(filter((s): s is DetailFormSession => s !== null));
   const selectedItem$ = workspace.watchItem$(selectedItemRef$);
-  const selectedLocalId$ = slice(selectedItem$, (it) => it?.localId ?? null);
+  const selectedLocalId$ = derive([selectedItem$, formSession$], (it, form) =>
+    form?.mode === "draft" && form.localId === null ? null : (it?.localId ?? null),
+  );
   const backlinks$ = workspace.watchBacklinks$(selectedItem$);
+
+  const restoreDetailOrTableFocus = () => (selectedItemRef$.value !== null ? focusFirstInDetail() : queueMicrotask(focusTableBody));
 
   function clearPrimaryFilter(resetPage = false): void {
     if (primaryFilterValues$.value.size === 0) return;
@@ -152,44 +255,81 @@ export function createUiStore(workspace: WorkspaceStore) {
 
   function selectItem(ref: ItemRef, opts?: { resetFilters?: boolean; mode?: UrlWriteMode; focusDetail?: boolean }): void {
     const mode = opts?.mode ?? "push";
-    formSession$.next(null);
+    const cur = formSession$.value;
+    const targetLocalId = ref.startsWith("local:") ? ref.slice(6) : null;
     if (opts?.resetFilters) {
       clearPrimaryFilter();
       activeViewNumber$.next(null, mode);
     }
+    if (cur?.mode === "draft" && cur.localId && cur.localId === targetLocalId && selectedItemRef$.value === ref) {
+      if (opts?.focusDetail) focusFirstInDetail();
+      return;
+    }
+    suspendActiveDraft();
+    formSession$.next(null);
+    pendingDraftFocusId = opts?.focusDetail && targetLocalId ? targetLocalId : null;
     selectedItemRef$.next(ref, mode);
     if (opts?.focusDetail) focusFirstInDetail();
   }
 
   function closeDetail(restoreTableFocus = false): void {
-    if (selectedItemRef$.value !== null || formSession$.value !== null) playSfx("close");
+    const cur = formSession$.value;
+    if (cur?.mode === "draft" && cur.localId === null) {
+      playSfx("close");
+      formSession$.next(null);
+      if (restoreTableFocus) restoreDetailOrTableFocus();
+      return;
+    }
+    if (selectedItemRef$.value !== null || cur !== null) playSfx("close");
+    suspendActiveDraft();
     formSession$.next(null);
     selectedItemRef$.next(null);
     if (restoreTableFocus) queueMicrotask(focusTableBody);
   }
 
   function cancelForm(forceRestoreFocus = false): void {
-    if (!formSession$.value) return;
+    const cur = formSession$.value;
+    if (!cur) return;
+    if (cur.mode === "draft") {
+      closeDetail(forceRestoreFocus || isFocusInDetail());
+      return;
+    }
     const restore = forceRestoreFocus || isFocusInDetail();
     playSfx("close");
     formSession$.next(null);
-    if (restore) {
-      if (selectedItemRef$.value !== null) focusFirstInDetail();
-      else queueMicrotask(focusTableBody);
+    if (restore) restoreDetailOrTableFocus();
+  }
+
+  async function discardForm(): Promise<void> {
+    const cur = formSession$.value;
+    if (!cur) return;
+    if (cur.mode === "edit" || cur.localId === null) {
+      cancelForm(false);
+      return;
     }
+    const localId = cur.localId;
+    const restore = isFocusInDetail();
+    clearAutosave();
+    formSession$.next(null);
+    if (selectedItemRef$.value === `local:${localId}`) selectedItemRef$.replace(null);
+    playSfx("close");
+    await workspace.discardDraft(localId);
+    if (restore) queueMicrotask(focusTableBody);
   }
 
   async function commitForm(): Promise<void> {
     const cur = formSession$.value;
-    if (!cur) return;
+    if (!cur || cur.localId === null) return;
     const restore = isFocusInDetail();
     try {
-      if (cur.mode === "create") {
-        const created = await workspace.createItem(cur.draft);
+      if (cur.mode === "draft") {
+        clearAutosave();
+        const created = await workspace.publishDraft(cur.localId, cur.draft);
         formSession$.next(null);
-        selectItem(itemRefFromItem(created));
+        const ref = itemRefFromItem(created);
+        if (selectedItemRef$.value !== ref) selectedItemRef$.next(ref, "push");
       } else {
-        await workspace.updateItem(cur.editingLocalId!, cur.draft);
+        await workspace.updateItem(cur.localId, cur.draft);
         formSession$.next(null);
       }
       if (restore) focusFirstInDetail();
@@ -229,8 +369,39 @@ export function createUiStore(workspace: WorkspaceStore) {
     tap((it) => selectedItemRef$.replace(itemRefFromItem(it))),
   );
 
+  const syncDraftSession$ = selectedItem$.pipe(
+    tap((item) => {
+      const cur = formSession$.value;
+      if (item?.syncStatus === "draft") {
+        if (cur?.mode === "draft" && (cur.localId === item.localId || cur.localId === null)) return;
+        suspendActiveDraft();
+        const seed = workspace.getPendingDraft(item.localId, item.localUpdatedAt) ?? extractSnapshot(item);
+        const autoFocus = pendingDraftFocusId === item.localId;
+        pendingDraftFocusId = null;
+        formSession$.next({
+          id: ++formSessionSeq,
+          mode: "draft",
+          localId: item.localId,
+          draft: seed,
+          baseline: null,
+          saveState: "saved",
+          autoFocus,
+        });
+      } else if (cur?.mode === "draft" && cur.localId !== null) {
+        if (selectedItemRef$.value !== `local:${cur.localId}`) {
+          suspendActiveDraft();
+          formSession$.next(null);
+        } else if (item) {
+          clearAutosave();
+          formSession$.next(null);
+        }
+      }
+    }),
+  );
+
   const resetOnWorkspaceChange$ = workspace.workspaceChanged$.pipe(
     tap(() => {
+      clearAutosave();
       formSession$.next(null);
       clearPrimaryFilter();
       activeViewNumber$.replace(null);
@@ -292,6 +463,11 @@ export function createUiStore(workspace: WorkspaceStore) {
       prevStatus = status;
     });
 
+    const lockSub = workspace.lockState$.subscribe((state) => {
+      latestLockState = state;
+      if (state !== "ready") clearAutosave();
+    });
+
     const detachSfx = typeof document !== "undefined" ? installSfxDelegation(document) : null;
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -330,26 +506,53 @@ export function createUiStore(workspace: WorkspaceStore) {
       }
     };
 
-    const onPopState = () => formSession$.next(null);
+    const onPopState = () => {
+      const cur = formSession$.value;
+      if (!cur) return;
+      if (cur.mode === "edit" || cur.localId === null) {
+        formSession$.next(null);
+        return;
+      }
+      void flushActiveDraft();
+    };
 
-    if (typeof document !== "undefined") document.addEventListener("keydown", onKeyDown);
-    if (typeof window !== "undefined") window.addEventListener("popstate", onPopState);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void flushActiveDraft();
+    };
+    const onPageHide = () => void flushActiveDraft();
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("keydown", onKeyDown);
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("popstate", onPopState);
+      window.addEventListener("pagehide", onPageHide);
+    }
     return () => {
+      clearAutosave();
       listSub.unsubscribe();
       refMapSub.unsubscribe();
       ctxSub.unsubscribe();
       syncAudioSub.unsubscribe();
+      lockSub.unsubscribe();
       detachSfx?.();
       if (pulseTimer) {
         clearTimeout(pulseTimer);
         pulseTimer = null;
       }
-      if (typeof document !== "undefined") document.removeEventListener("keydown", onKeyDown);
-      if (typeof window !== "undefined") window.removeEventListener("popstate", onPopState);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("keydown", onKeyDown);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("popstate", onPopState);
+        window.removeEventListener("pagehide", onPageHide);
+      }
     };
   });
 
-  const lifecycleEffect$ = merge(promoteDraftRef$, resetOnWorkspaceChange$, fieldReset$, domAndSnapshotsEffect$).pipe(ignoreElements());
+  const lifecycleEffect$ = merge(promoteDraftRef$, syncDraftSession$, resetOnWorkspaceChange$, fieldReset$, domAndSnapshotsEffect$).pipe(ignoreElements());
 
   return {
     colorMode$: colorMode$.asObservable(),
@@ -399,6 +602,7 @@ export function createUiStore(workspace: WorkspaceStore) {
       activeViewNumber$.next(viewNumber, mode);
       if (typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches) {
         if (selectedItemRef$.value !== null || formSession$.value !== null) playSfx("close");
+        suspendActiveDraft();
         formSession$.next(null);
         selectedItemRef$.next(null, mode);
       }
@@ -433,25 +637,49 @@ export function createUiStore(workspace: WorkspaceStore) {
     enterDetail,
 
     startCreate(rawQuery: string) {
+      suspendActiveDraft();
       playSfx("open");
-      formSession$.next({
+      const trimmed = rawQuery.trim();
+      const baseline = createDraftFromContext("", latestActiveView, latestFields, latestLabels);
+      const initialDraft = trimmed ? createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels) : extractSnapshot(baseline);
+      const session: DraftFormSession = {
         id: ++formSessionSeq,
-        mode: "create",
-        editingLocalId: null,
-        draft: createDraftFromContext(rawQuery, latestActiveView, latestFields, latestLabels),
-      });
+        mode: "draft",
+        localId: null,
+        draft: initialDraft,
+        baseline,
+        saveState: "blank",
+        autoFocus: true,
+      };
+      if (trimmed) materializeDraft(session, initialDraft);
+      else formSession$.next(session);
     },
 
     startEdit(item: KnowledgeItem) {
+      suspendActiveDraft();
       playSfx("open");
-      formSession$.next({ id: ++formSessionSeq, mode: "edit", editingLocalId: item.localId, draft: extractSnapshot(item) });
+      formSession$.next({ id: ++formSessionSeq, mode: "edit", localId: item.localId, draft: extractSnapshot(item), autoFocus: true });
     },
 
-    updateDraft(updater: (prev: ItemDraft) => ItemDraft) {
+    updateDraft(updater: (prev: ItemDraft) => ItemDraft, opts?: { immediate?: boolean }) {
       const cur = formSession$.value;
-      if (cur) formSession$.next({ ...cur, draft: updater(cur.draft) });
+      if (!cur) return;
+      const nextDraft = updater(cur.draft);
+      if (cur.mode === "edit") {
+        formSession$.next({ ...cur, draft: nextDraft });
+        return;
+      }
+      if (cur.localId === null) {
+        if (hasDraftContent(nextDraft, cur.baseline)) materializeDraft(cur, nextDraft);
+        else formSession$.next({ ...cur, draft: nextDraft });
+        return;
+      }
+      formSession$.next({ ...cur, draft: nextDraft, saveState: "saving" });
+      scheduleDraftAutosave(cur.localId, opts?.immediate);
     },
 
+    flushDraft: () => void flushActiveDraft(),
+    discardForm,
     cancelForm: () => cancelForm(false),
     commitForm,
 
@@ -499,7 +727,12 @@ function focusFirstInDetail(): void {
   if (typeof document === "undefined") return;
   const tryFocus = () => {
     const pane = document.getElementById("detail-pane");
-    const target = pane && [...pane.querySelectorAll<HTMLElement>(FOCUSABLE_SEL)].find((el) => el.getClientRects().length > 0);
+    if (!pane) return false;
+    const titleEl = pane.querySelector?.<HTMLElement>("#d-title");
+    const target =
+      titleEl && titleEl.getClientRects().length > 0
+        ? titleEl
+        : [...pane.querySelectorAll<HTMLElement>(FOCUSABLE_SEL)].find((el) => el.getClientRects().length > 0);
     if (target) target.focus();
     return Boolean(target);
   };

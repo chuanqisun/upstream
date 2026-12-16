@@ -278,7 +278,10 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
       const bound = st.binding?.bound ?? null;
       const localCount = st.binding?.totalItems ?? st.dbStats?.itemCount ?? 0;
       const unsynced = (st.binding?.unsyncedItems ?? 0) || (st.binding?.outboxCount ?? 0);
-      const hasLocal = localCount > 0 || unsynced > 0;
+      const drafts = st.binding?.draftItems ?? 0;
+      const hasPushable = localCount > 0 || unsynced > 0;
+      const hasLocal = hasPushable || drafts > 0;
+      const localSummary = `${plural(localCount)}${unsynced > 0 ? `, ${unsynced} unsynced` : ""}${drafts > 0 ? `, ${plural(drafts, "draft")}` : ""}`;
       const proj = getSelectedProject(st, disc.value, urlSt.value);
       const targetCfg = buildTargetConfig(st, proj);
       const ready = Boolean(targetCfg);
@@ -339,7 +342,9 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
                 ? html`<span>${observe(busyLabel$)}</span>`
                 : html`
                     ${bound ? html`Connected to <strong>${bound.owner}/${bound.repo} #${bound.projectNumber}</strong>` : html`Local only`} ·
-                    ${plural(localCount)}${unsynced > 0 ? html` <span class="dirty-tag">(${unsynced} unsynced)</span>` : nothing}
+                    ${plural(localCount)}${unsynced > 0 ? html` <span class="dirty-tag">(${unsynced} unsynced)</span>` : nothing}${
+                      drafts > 0 ? html` <span class="meta">(${plural(drafts, "draft")})</span>` : nothing
+                    }
                   `
             }
           </div>
@@ -370,7 +375,7 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
             st.confirm === "overwrite_local" && targetCfg && proj
               ? renderConfirmBox({
                   message: html`
-                    Replace Local (${plural(localCount)}${unsynced > 0 ? `, ${unsynced} unsynced` : ""}) with
+                    Replace Local (${localSummary}) with
                     <span class="mono">${targetCfg.owner}/${targetCfg.repo} #${targetCfg.projectNumber}</span> (${plural(proj.totalItems)})? Zero writes to
                     GitHub.
                   `,
@@ -453,7 +458,7 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
                 ? renderConfirmBox({
                     className: "maint-confirm",
                     message: html`
-                      Replace Local (${plural(localCount)}${unsynced > 0 ? `, ${unsynced} unsynced` : ""}) with
+                      Replace Local (${localSummary}) with
                       <span class="mono">${st.pendingImport.name}</span> (${formatBytes(st.pendingImport.bytes.byteLength)})? Local data will be overwritten and
                       disconnected from remote.
                     `,
@@ -478,7 +483,7 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
                   ? renderConfirmBox({
                       className: "maint-confirm",
                       message: html`
-                        Delete all ${plural(localCount)} from this browser and disconnect from remote?
+                        Delete all ${plural(localCount)}${drafts > 0 ? ` and ${plural(drafts, "draft")}` : ""} from this browser and disconnect from remote?
                         ${unsynced > 0 ? html`<strong>${unsynced} unsynced changes will be lost.</strong>` : nothing}
                       `,
                       danger: true,
@@ -641,7 +646,7 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
               type="button"
               class="btn"
               data-sfx=${same ? nothing : st.confirm === "push_remote" ? "close" : "open"}
-              ?disabled=${act.pending || !ready || !hasLocal || (same && unsynced === 0)}
+              ?disabled=${act.pending || !ready || !hasPushable || (same && unsynced === 0)}
               @click=${() => (same ? execRemote() : toggleConfirm("push_remote"))}
             >
               Push
@@ -650,7 +655,7 @@ export const SettingsDialogComponent = component(({ ws }: { ws: WorkspaceStore }
               type="button"
               class="btn btn-danger"
               data-sfx=${st.confirm === "overwrite_remote" ? "close" : "open"}
-              ?disabled=${act.pending || !ready || !hasLocal}
+              ?disabled=${act.pending || !ready || !hasPushable}
               @click=${() => toggleConfirm("overwrite_remote")}
             >
               Overwrite Remote

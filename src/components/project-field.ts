@@ -2,12 +2,14 @@ import { html, nothing, type TemplateResult } from "lit";
 import {
   formatFieldValue,
   formatItemNum,
+  formatItemTitle,
   itemRefFromItem,
   type FieldValue,
   type ItemRef,
   type KnowledgeItem,
   type LabelRecord,
   type ProjectFieldRecord,
+  type SyncItemStatus,
 } from "../domain/item";
 import { icon, renderPill, renderPillPicker } from "../ui-kit";
 
@@ -51,12 +53,12 @@ export function renderLabelPill(name: string, labelMap?: ReadonlyMap<string, Lab
   return renderPill({ label: name, color: labelColorCss(labelMap?.get(name.toLowerCase())?.color), dot: true });
 }
 
-export function itemStateMeta(item: Pick<KnowledgeItem, "state" | "issueNumber" | "itemType">): {
+export function itemStateMeta(item: Pick<KnowledgeItem, "state" | "itemType"> & { syncStatus?: SyncItemStatus }): {
   kind: "OPEN" | "CLOSED" | "DRAFT";
   label: string;
   iconName: "issue-opened" | "issue-closed" | "issue-draft";
 } {
-  if (item.issueNumber == null || item.itemType === "DRAFT_ISSUE") {
+  if (item.syncStatus === "draft" || item.itemType === "DRAFT_ISSUE") {
     return { kind: "DRAFT", label: "Draft", iconName: "issue-draft" };
   }
   if (item.state === "CLOSED") {
@@ -65,7 +67,7 @@ export function itemStateMeta(item: Pick<KnowledgeItem, "state" | "issueNumber" 
   return { kind: "OPEN", label: "Open", iconName: "issue-opened" };
 }
 
-export function renderItemStateIcon(item: Pick<KnowledgeItem, "state" | "issueNumber" | "itemType">, size: 14 | 16 = 16): TemplateResult {
+export function renderItemStateIcon(item: Pick<KnowledgeItem, "state" | "itemType"> & { syncStatus?: SyncItemStatus }, size: 14 | 16 = 16): TemplateResult {
   const meta = itemStateMeta(item);
   return html`<span class="state-ic" data-state=${meta.kind}>${icon(meta.iconName, size)}</span>`;
 }
@@ -87,7 +89,7 @@ export function handleSpaLinkClick(e: MouseEvent, onNavigate: () => void): void 
 }
 
 export function renderItemRefLink(
-  item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title">,
+  item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title"> & { syncStatus?: SyncItemStatus },
   onNavigate: (ref: ItemRef) => void,
   variant: "inline" | "card" = "inline",
 ): TemplateResult {
@@ -99,7 +101,7 @@ export function renderItemRefLink(
       @click=${(e: MouseEvent) => handleSpaLinkClick(e, () => onNavigate(ref))}
     >
       <span class="ref-num mono tabular">${formatItemNum(item)}</span>
-      <span class="lbl">${item.title}</span>
+      <span class="lbl">${formatItemTitle({ title: item.title, syncStatus: item.syncStatus ?? "synced" })}</span>
     </a>
   `;
 }

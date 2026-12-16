@@ -72,6 +72,7 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
   const readerState$ = derive(
     [ui.selectedItemRef$, ui.selectedItem$, ws.lockState$, ws.syncStatus$, ws.isConfigured$],
     (ref, item, lock, sync, configured): ReaderState => {
+      if (item?.syncStatus === "draft") return { kind: "none" };
       if (item) return { kind: "found" };
       if (!ref) return { kind: "none" };
       if (lock !== "ready" || sync.phase === "pulling_meta" || sync.phase === "pulling_items") return { kind: "loading", ref };
@@ -98,10 +99,14 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
       <div class="d-head">
         <div class="d-head-left">
           <span class="state-pill" data-state=${stateMeta.kind}>${icon(stateMeta.iconName, 14)}<span>${stateMeta.label}</span></span>
-          <span class="issue-num tabular">${formatItemNum(item, "local")}</span>
+          <span class="issue-num tabular">${formatItemNum(item)}</span>
           ${updatedLabel ? html`<time class="updated-at tabular" datetime=${updatedIso} title=${updatedIso}>Updated ${updatedLabel}</time>` : nothing}
           ${item.isArchived ? html`<span class="badge">Archived</span>` : nothing}
-          ${item.syncStatus !== "synced" ? html`<span class="badge">${item.syncStatus}</span>` : nothing}
+          ${
+            item.syncStatus !== "synced"
+              ? html`<span class="badge">${item.syncStatus === "pending_create" || item.syncStatus === "pending_update" ? "Pending" : item.syncStatus}</span>`
+              : nothing
+          }
         </div>
         <div class="d-head-right">
           <button type="button" class="btn" data-sfx="none" @click=${() => ui.startEdit(item)}><span>Edit</span></button>
@@ -184,10 +189,10 @@ export const DetailReaderComponent = component(({ ws, ui }: { ws: WorkspaceStore
               const msg =
                 st.kind === "loading"
                   ? isLocal
-                    ? "Loading draft…"
+                    ? "Loading local item…"
                     : `Loading #${st.ref}…`
                   : isLocal
-                    ? "Local draft not found on this device."
+                    ? "Local item not found on this device."
                     : `Item #${st.ref} not found in this workspace.`;
               return html`
                 ${mobileBackBtn}

@@ -7,15 +7,10 @@ import { LockBannerComponent } from "./components/lock-banner.component";
 import { MasterTableComponent } from "./components/master-table.component";
 import { TopbarComponent } from "./components/topbar.component";
 import { itemRefFromItem } from "./domain/item";
-import { createUiStore, type DialogName } from "./state/ui-store";
+import { createUiStore } from "./state/ui-store";
 import { getWorkspaceStore, type WorkspaceStore } from "./state/workspace-store";
 import "./style.css";
 import { component, observe, withEffect } from "./ui-kit";
-
-const DIALOG_TITLES: Record<Exclude<DialogName, null>, string> = {
-  settings: "Settings",
-  preview: "Confirm Write",
-};
 
 const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoExitUrl?: string }) => {
   const ui = createUiStore(ws);
@@ -33,13 +28,11 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
       if (!active) return of(nothing);
       const loadBody = Promise.all([
         import("./ui-kit/up-dialog"),
-        active === "settings"
-          ? import("./components/settings-dialog.component").then(({ SettingsDialogComponent }) => SettingsDialogComponent({ ws }))
-          : import("./components/preview-dialog.component").then(({ PreviewDialogComponent }) => PreviewDialogComponent({ ws, ui })),
+        import("./components/settings-dialog.component").then(({ SettingsDialogComponent }) => SettingsDialogComponent({ ws })),
       ]).then(([, body]) => body);
 
       return from(loadBody).pipe(
-        map((body) => html` <up-dialog data-dialog=${active} heading=${DIALOG_TITLES[active]} open @close=${() => ui.closeDialog()}> ${body} </up-dialog> `),
+        map((body) => html` <up-dialog data-dialog="settings" heading="Settings" open @close=${() => ui.closeDialog()}> ${body} </up-dialog> `),
       );
     }),
   );
@@ -54,7 +47,7 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
         colorMode$: ui.colorMode$,
         sfxEnabled$: ui.sfxEnabled$,
         focusOmnibox$: ui.focusOmnibox$,
-        searchFts: ws.searchFts,
+        searchFts: (query, limit) => ws.searchFts(query, limit, { includeDrafts: true }),
         onSelectItem: (item) => ui.selectItem(itemRefFromItem(item), { resetFilters: true, focusDetail: true }),
         onStartCreate: ui.startCreate,
         onToggleColorMode: ui.toggleColorMode,
@@ -92,9 +85,8 @@ const AppComponent = component(({ ws, demoExitUrl }: { ws: WorkspaceStore; demoE
           labelMap$: ws.labelMap$,
           sort$: ui.sort$,
           selectedLocalId$: ui.selectedLocalId$,
-          isDetailReadMode$: ui.isDetailReadMode$,
           isConfigured$: ws.isConfigured$,
-          onSelect: (item) => ui.selectItem(itemRefFromItem(item)),
+          onSelect: (item) => ui.selectItem(itemRefFromItem(item), item.syncStatus === "draft" ? { focusDetail: true } : undefined),
           onStepSelection: ui.stepSelection,
           onSelectEdge: ui.selectEdge,
           onEnterItem: ui.enterDetail,

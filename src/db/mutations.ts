@@ -1,16 +1,17 @@
 import {
   allMergeKeys,
   extractSnapshot,
+  flattenFieldsText,
   getSnapshotValue,
   isSameValue,
   normalizeFieldsMap,
   type ItemDraft,
   type ItemSnapshot,
   type KnowledgeItem,
-  type LabelRecord,
   type MediaAssetRecord,
   type MergeableField,
 } from "../domain/item";
+import { extractNormalizedUrls, extractOpfsMediaFilenames } from "../domain/text";
 import { deleteItemCommentOutboxJobsInTx } from "./comments";
 import { insertItemRow, updateItemRow } from "./item-writer";
 import {
@@ -24,7 +25,7 @@ import {
   insertOutbox,
   requeueOrInsertUpdateOutbox,
 } from "./outbox";
-import type { DatabasePort, SqlTx } from "./port";
+import type { DatabasePort, SqlStatement, SqlTx } from "./port";
 import { hydrateItem, hydrateMediaAsset, type RawItemRow, type RawMediaAssetRow } from "./queries";
 
 export async function setSyncMeta(db: DatabasePort, entries: Record<string, string>): Promise<void> {
@@ -55,23 +56,129 @@ async function ensureMissingLabelsQueued(tx: SqlTx, labels: readonly string[], n
   return lastLabelOutboxId;
 }
 
-export async function createLocalItem(db: DatabasePort, draft: ItemDraft): Promise<KnowledgeItem> {
-  const localId = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const snapshot: ItemSnapshot = {
-    title: draft.title.trim() || "Untitled",
+async function enqueueMediaUploadIfMissing(
+  tx: SqlTx,
+  asset: { asset_id: string; filename: string; repo_path: string; mime_type: string },
+  now: string,
+): Promise<void> {
+  if ((await findLatestOutboxId(tx, "UPLOAD_MEDIA", asset.asset_id)) != null) return;
+  await insertOutbox(tx, "UPLOAD_MEDIA", asset.asset_id, null, { filename: asset.filename, repoPath: asset.repo_path, mimeType: asset.mime_type }, now);
+}
+
+async function ensureLocalMediaQueued(tx: SqlTx, body: string, now: string): Promise<void> {
+  const filenames = extractOpfsMediaFilenames(body);
+  if (filenames.length === 0) return;
+  const ph = filenames.map(() => "?").join(", ");
+  const assets = await tx.query<RawMediaAssetRow>(`SELECT * FROM media_assets WHERE filename IN (${ph}) AND upload_state = 'local_only'`, filenames);
+  for (const asset of assets) await enqueueMediaUploadIfMissing(tx, asset, now);
+}
+
+function normalizeDraftSnapshot(draft: ItemDraft): ItemSnapshot {
+  return {
+    title: draft.title,
     body: draft.body,
     state: draft.state || "OPEN",
     labels: [...new Set(draft.labels.map((l) => l.trim()).filter(Boolean))],
     fields: normalizeFieldsMap(draft.fields),
   };
+}
 
+function normalizePublishedSnapshot(draft: ItemDraft): ItemSnapshot {
+  const snap = normalizeDraftSnapshot(draft);
+  return { ...snap, title: snap.title.trim() || "Untitled" };
+}
+
+async function queueCreateItemInTx(tx: SqlTx, localId: string, snapshot: ItemSnapshot, existingDraft: boolean, now: string): Promise<KnowledgeItem> {
+  const labelDepId = await ensureMissingLabelsQueued(tx, snapshot.labels, now);
+  await ensureLocalMediaQueued(tx, snapshot.body, now);
+  const dependsOnId = await findHighestDependencyId(tx, snapshot.body, labelDepId);
+  const extras = { localUpdatedAt: now, dirtyFields: allMergeKeys(snapshot), syncStatus: "pending_create" as const, syncError: "" };
+  if (existingDraft) await updateItemRow(tx, localId, snapshot, extras);
+  else await insertItemRow(tx, localId, snapshot, extras);
+  await insertOutbox(tx, "CREATE_ITEM", localId, dependsOnId, snapshot, now);
+  return hydrateItem((await tx.query<RawItemRow>("SELECT * FROM items WHERE local_id = ?", [localId]))[0]);
+}
+
+export function createLocalItem(db: DatabasePort, draft: ItemDraft): Promise<KnowledgeItem> {
+  return publishLocalDraft(db, crypto.randomUUID(), draft);
+}
+
+// Single atomic worker batch; WHERE/EXISTS guards ensure a late autosave can never overwrite a published item
+export async function saveLocalDraft(db: DatabasePort, localId: string, draft: ItemDraft): Promise<string> {
+  const now = new Date().toISOString();
+  const snap = normalizeDraftSnapshot(draft);
+  const textValues = [snap.body, ...Object.values(snap.fields).filter((v): v is string => typeof v === "string")];
+  const isDraft = "EXISTS (SELECT 1 FROM items WHERE local_id = ? AND sync_status = 'draft')";
+  const stmts: SqlStatement[] = [
+    {
+      sql: `INSERT INTO items (local_id, state, title, body, labels_json, labels_text, fields_json, fields_text, local_updated_at, sync_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+            ON CONFLICT(local_id) DO UPDATE SET
+              state = excluded.state, title = excluded.title, body = excluded.body,
+              labels_json = excluded.labels_json, labels_text = excluded.labels_text,
+              fields_json = excluded.fields_json, fields_text = excluded.fields_text,
+              local_updated_at = excluded.local_updated_at
+            WHERE items.sync_status = 'draft'`,
+      params: [
+        localId,
+        snap.state,
+        snap.title,
+        snap.body,
+        JSON.stringify(snap.labels),
+        snap.labels.join(" "),
+        JSON.stringify(snap.fields),
+        flattenFieldsText(snap.fields),
+        now,
+      ],
+    },
+    { sql: `DELETE FROM item_urls WHERE item_local_id = ? AND ${isDraft}`, params: [localId, localId] },
+    ...extractNormalizedUrls(textValues).map((url) => ({
+      sql: `INSERT OR IGNORE INTO item_urls (item_local_id, normalized_url) SELECT ?, ? WHERE ${isDraft}`,
+      params: [localId, url, localId],
+    })),
+  ];
+  await db.execBatch(["items", "item_urls"], stmts);
+  return now;
+}
+
+export async function publishLocalDraft(db: DatabasePort, localId: string, draft: ItemDraft): Promise<KnowledgeItem> {
+  const now = new Date().toISOString();
+  const snapshot = normalizePublishedSnapshot(draft);
   return db.transaction(["items", "item_links", "item_urls", "labels", "outbox"], async (tx) => {
-    const labelDepId = await ensureMissingLabelsQueued(tx, snapshot.labels, now);
-    const dependsOnId = await findHighestDependencyId(tx, snapshot.body, labelDepId);
-    await insertItemRow(tx, localId, snapshot, { localUpdatedAt: now, dirtyFields: allMergeKeys(snapshot), syncStatus: "pending_create" });
-    await insertOutbox(tx, "CREATE_ITEM", localId, dependsOnId, snapshot, now);
-    return hydrateItem((await tx.query<RawItemRow>("SELECT * FROM items WHERE local_id = ?", [localId]))[0]);
+    const existing = await tx.query<RawItemRow>("SELECT * FROM items WHERE local_id = ?", [localId]);
+    if (existing[0] && existing[0].sync_status !== "draft") return hydrateItem(existing[0]);
+    return queueCreateItemInTx(tx, localId, snapshot, Boolean(existing[0]), now);
+  });
+}
+
+export async function discardLocalDraft(db: DatabasePort, localId: string): Promise<{ deleted: boolean; orphanMediaFilenames: string[] }> {
+  return db.transaction(["items", "item_urls", "media_assets"], async (tx) => {
+    const rows = await tx.query<{ body: string; sync_status: string }>("SELECT body, sync_status FROM items WHERE local_id = ?", [localId]);
+    if (!rows[0] || rows[0].sync_status !== "draft") return { deleted: false, orphanMediaFilenames: [] };
+
+    const candidates = extractOpfsMediaFilenames(rows[0].body);
+    await tx.exec("DELETE FROM items WHERE local_id = ? AND sync_status = 'draft'", [localId]);
+
+    const orphanMediaFilenames: string[] = [];
+    for (const filename of candidates) {
+      const assets = await tx.query<{ asset_id: string }>(
+        `SELECT m.asset_id FROM media_assets m
+         WHERE m.filename = ? AND m.upload_state = 'local_only'
+           AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.op_type = 'UPLOAD_MEDIA' AND o.entity_local_id = m.asset_id)`,
+        [filename],
+      );
+      if (!assets[0]) continue;
+      const like = `%opfs://${filename}%`;
+      const refCount = await tx.query<{ c: number }>(
+        `SELECT (SELECT COUNT(*) FROM items WHERE body LIKE ?) + (SELECT COUNT(*) FROM item_comments WHERE body LIKE ?) AS c`,
+        [like, like],
+      );
+      if (Number(refCount[0]?.c ?? 0) === 0) {
+        await tx.exec("DELETE FROM media_assets WHERE asset_id = ?", [assets[0].asset_id]);
+        orphanMediaFilenames.push(filename);
+      }
+    }
+    return { deleted: true, orphanMediaFilenames };
   });
 }
 
@@ -105,6 +212,7 @@ export async function updateLocalItem(db: DatabasePort, localId: string, patch: 
     const nextDirty = [...mergedDirty];
 
     const labelDepId = await ensureMissingLabelsQueued(tx, nextSnap.labels, now);
+    await ensureLocalMediaQueued(tx, nextSnap.body, now);
     const isPendingCreate = current.syncStatus === "pending_create" || !current.projectItemId;
     const existingCreateJobId = isPendingCreate ? await findLatestOutboxId(tx, "CREATE_ITEM", localId) : null;
     const bodyDepId = await findHighestDependencyId(tx, nextSnap.body, labelDepId, existingCreateJobId ?? undefined);
@@ -124,38 +232,28 @@ export async function updateLocalItem(db: DatabasePort, localId: string, patch: 
   });
 }
 
-export async function createLocalLabel(db: DatabasePort, input: { name: string; color?: string; description?: string }): Promise<LabelRecord> {
-  const name = input.name.trim();
-  if (!name) throw new Error("Label name cannot be empty");
-  const color = (input.color || "525252").replace(/^#/, "");
-  const description = input.description?.trim() || "";
-  const now = new Date().toISOString();
-
-  return db.transaction(["labels", "outbox"], async (tx) => {
-    const existing = await tx.query<LabelRecord>("SELECT id, name, color, description FROM labels WHERE lower(name) = lower(?)", [name]);
-    if (existing[0]) return existing[0];
-    const id = `local:label:${crypto.randomUUID()}`;
-    await tx.exec("INSERT INTO labels (id, name, color, description) VALUES (?, ?, ?, ?)", [id, name, color, description]);
-    await insertOutbox(tx, "CREATE_LABEL", id, null, { name, color, description }, now);
-    return { id, name, color, description };
-  });
-}
-
 export async function registerLocalMediaAsset(
   db: DatabasePort,
   asset: Omit<MediaAssetRecord, "remoteUrl" | "uploadState" | "createdAt">,
+  opts?: { enqueueUpload?: boolean },
 ): Promise<MediaAssetRecord> {
+  const enqueueUpload = opts?.enqueueUpload ?? true;
   const now = new Date().toISOString();
-  return db.transaction(["media_assets", "outbox"], async (tx) => {
+  return db.transaction(enqueueUpload ? ["media_assets", "outbox"] : ["media_assets"], async (tx) => {
     const existing = await tx.query<RawMediaAssetRow>("SELECT * FROM media_assets WHERE asset_id = ?", [asset.assetId]);
-    if (existing[0]) return hydrateMediaAsset(existing[0]);
+    if (existing[0]) {
+      if (enqueueUpload && existing[0].upload_state === "local_only") await enqueueMediaUploadIfMissing(tx, existing[0], now);
+      return hydrateMediaAsset(existing[0]);
+    }
 
     await tx.exec(
       `INSERT INTO media_assets (asset_id, filename, repo_path, mime_type, byte_size, opfs_path, remote_url, upload_state, created_at)
        VALUES (?, ?, ?, ?, ?, ?, '', 'local_only', ?)`,
       [asset.assetId, asset.filename, asset.repoPath, asset.mimeType, asset.byteSize, asset.opfsPath, now],
     );
-    await insertOutbox(tx, "UPLOAD_MEDIA", asset.assetId, null, { filename: asset.filename, repoPath: asset.repoPath, mimeType: asset.mimeType }, now);
+    if (enqueueUpload) {
+      await enqueueMediaUploadIfMissing(tx, { asset_id: asset.assetId, filename: asset.filename, repo_path: asset.repoPath, mime_type: asset.mimeType }, now);
+    }
     return { ...asset, remoteUrl: "", uploadState: "local_only", createdAt: now };
   });
 }

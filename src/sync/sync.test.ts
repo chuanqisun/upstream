@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createLocalComment, discardLocalComment, getCommentsForItem, retryFailedComment } from "../db/comments";
-import { createLocalItem, createLocalLabel, resolveItemConflict, retryFailedItem, revertItemToServerState, updateLocalItem } from "../db/mutations";
+import { createLocalItem, resolveItemConflict, retryFailedItem, revertItemToServerState, saveLocalDraft, updateLocalItem } from "../db/mutations";
 import { createNodeSqliteDb } from "../db/node-db";
 import type { DatabasePort } from "../db/port";
 import { getItemByLocalId, getOutboxJobs, getProjectViews, getSyncBindingState, queryAllItems } from "../db/queries";
@@ -713,11 +713,9 @@ describe("Sync Engine (Pull, Outbox Checkpoints, Cross-Refs, Media, Conflicts & 
   it("merges unbound local-first items, media, matching labels, and forward/backward #local refs on first connect", async () => {
     db = createNodeSqliteDb();
     const media = createMemoryMediaStore();
-    expect(await getSyncBindingState(db)).toEqual({ bound: null, totalItems: 0, unsyncedItems: 0, outboxCount: 0 });
+    expect(await getSyncBindingState(db)).toEqual({ bound: null, totalItems: 0, unsyncedItems: 0, draftItems: 0, outboxCount: 0 });
 
     // Create local data completely offline before any remote binding exists
-    await createLocalLabel(db, { name: "idea" }); // matches remote "Idea" case-insensitively
-    await createLocalLabel(db, { name: "FreshLocal" });
     const asset = await saveLocalMedia(db, media, new Uint8Array([1, 2, 3, 4]), "image/png");
     const itemA = await createLocalItem(db, makeDraft({ title: "Local A", body: `Img ![pic](opfs://${asset.filename})`, labels: ["idea", "FreshLocal"] }));
     const itemB = await createLocalItem(db, makeDraft({ title: "Local B", body: `Backref #local:${itemA.localId}` }));
@@ -756,6 +754,7 @@ describe("Sync Engine (Pull, Outbox Checkpoints, Cross-Refs, Media, Conflicts & 
       bound: { owner: "chuanqisun", repo: "paper-db-dev", projectNumber: 9, repoId: "REPO_DEV", projectId: "PROJ_9" },
       totalItems: 3,
       unsyncedItems: 0,
+      draftItems: 0,
       outboxCount: 0,
     });
     engine.dispose();
@@ -1129,5 +1128,59 @@ describe("Sync Engine (Pull, Outbox Checkpoints, Cross-Refs, Media, Conflicts & 
 
     sub.unsubscribe();
     engine.dispose();
+  });
+
+  it("keeps local drafts untouched across pull/push, rewrites #local refs inside drafts, and remaps without publishing on rehome", async () => {
+    db = createNodeSqliteDb();
+    const media = createMemoryMediaStore();
+    const remoteA = createFakeGitHub([makeRemoteItem(10, { title: "Existing Remote", fields: { F_STATUS: "Todo" } })]);
+    const engineA = createSyncEngine({ db, mediaStore: media, getGateway: () => remoteA.gateway, isNavigatorOnline: () => true });
+    await engineA.start();
+
+    // Create a pending_create item AND a local draft with deferred media + new label + #local ref to the pending item
+    const pending = await createLocalItem(db, makeDraft({ title: "Will Sync" }));
+    const draftImg = await saveLocalMedia(db, media, new Uint8Array([7, 8, 9]), "image/png", undefined, { deferUpload: true });
+    const draftId = "local-draft-1";
+    await saveLocalDraft(
+      db,
+      draftId,
+      makeDraft({
+        title: "Unfinished Thought",
+        body: `See #local:${pending.localId} and #10 ![img](opfs://${draftImg.filename})`,
+        labels: ["DraftOnlyLabel"],
+        fields: { F_STATUS: "Todo" },
+      }),
+    );
+
+    // Sync pushes pending item, pulls remote, and NEVER pushes the draft, its label, or its deferred image
+    await engineA.syncNow({ forceFullCold: true });
+    expect(remoteA.state.items.some((i) => i.snapshot.title === "Unfinished Thought")).toBe(false);
+    expect(remoteA.state.calls.some((c) => c.includes("DraftOnlyLabel"))).toBe(false);
+    expect(remoteA.state.calls.some((c) => c.startsWith("uploadMedia:"))).toBe(false);
+
+    // Draft survives cold pull AND has its #local:<pending> ref cleanly rewritten to the synced issue number
+    const syncedPending = (await getItemByLocalId(db, pending.localId))!;
+    const draftAfterSync = (await getItemByLocalId(db, draftId))!;
+    expect(draftAfterSync.syncStatus).toBe("draft");
+    expect(draftAfterSync.body).toContain(`#${syncedPending.issueNumber}`);
+    expect(await getOutboxJobs(db)).toEqual([]);
+    engineA.dispose();
+
+    // Rehoming to Remote B (different project field IDs) remaps draft fields while keeping sync_status = 'draft' and zero draft outbox jobs
+    const remoteB = createFakeGitHub([]);
+    remoteB.gateway.config.repo = "paper-db-target";
+    remoteB.gateway.config.projectNumber = 12;
+    remoteB.state.fields = [{ id: "FB_STATUS", name: "Status", dataType: "SINGLE_SELECT", options: [{ id: "OB_1", name: "Todo", color: "BLUE" }] }];
+    const bootB = await remoteB.gateway.bootstrap();
+    const rehomeRes = await rehomeLocalForRemote(db, media, bootB, { sameRepo: false });
+    expect(rehomeRes.itemCount).toBe(2);
+
+    const draftAfterRehome = (await getItemByLocalId(db, draftId))!;
+    expect(draftAfterRehome.syncStatus).toBe("draft");
+    expect(draftAfterRehome.fields).toEqual({ FB_STATUS: "Todo" });
+    const outboxAfterRehome = await getOutboxJobs(db);
+    expect(outboxAfterRehome.some((j) => j.entityLocalId === draftId)).toBe(false);
+    expect(outboxAfterRehome.some((j) => j.opType === "UPLOAD_MEDIA")).toBe(false);
+    expect(outboxAfterRehome.some((j) => j.opType === "CREATE_LABEL" && j.payload.name === "DraftOnlyLabel")).toBe(false);
   });
 });

@@ -45,20 +45,31 @@ export function encodeUint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export async function saveLocalMedia(db: DatabasePort, store: MediaStore, bytes: Uint8Array, mimeType: string, now = new Date()): Promise<MediaAssetRecord> {
+export async function saveLocalMedia(
+  db: DatabasePort,
+  store: MediaStore,
+  bytes: Uint8Array,
+  mimeType: string,
+  now = new Date(),
+  opts?: { deferUpload?: boolean },
+): Promise<MediaAssetRecord> {
   const ext = extensionFromMime(mimeType);
   const assetId = await computeSha256Prefix(bytes, 12);
   const filename = `${assetId}.${ext}`;
   const repoPath = `assets/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${filename}`;
   await store.write(filename, bytes);
-  return registerLocalMediaAsset(db, {
-    assetId,
-    filename,
-    repoPath,
-    mimeType: mimeType || mimeFromFilename(filename),
-    byteSize: bytes.byteLength,
-    opfsPath: `/${OPFS_MEDIA_DIR}/${filename}`,
-  });
+  return registerLocalMediaAsset(
+    db,
+    {
+      assetId,
+      filename,
+      repoPath,
+      mimeType: mimeType || mimeFromFilename(filename),
+      byteSize: bytes.byteLength,
+      opfsPath: `/${OPFS_MEDIA_DIR}/${filename}`,
+    },
+    { enqueueUpload: !opts?.deferUpload },
+  );
 }
 
 export interface MediaUrlResolver {

@@ -31,22 +31,35 @@
 
 .divider {
   order: 2;
-  flex: 0 0 5px;
+  position: relative;
+  z-index: 3;
+  flex: 0 0 1px;
   cursor: col-resize;
-  background: var(--bgColor-default);
-  border-left: 1px solid var(--borderColor-default);
+  background: var(--borderColor-default);
   outline: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px 0 -2px;
+  }
 
   &:hover,
   &:focus-visible {
-    border-left-color: var(--fgColor-accent);
-    background: var(--bgColor-accent-muted);
+    background: var(--fgColor-accent);
+
+    &::before {
+      background: color-mix(in srgb, var(--fgColor-accent) 22%, transparent);
+    }
   }
 }
 
 :host([dragging]) .divider {
-  border-left-color: var(--fgColor-accent);
-  background: var(--bgColor-accent-muted);
+  background: var(--fgColor-accent);
+
+  &::before {
+    background: color-mix(in srgb, var(--fgColor-accent) 22%, transparent);
+  }
 }
 
 :host([collapsed]) {

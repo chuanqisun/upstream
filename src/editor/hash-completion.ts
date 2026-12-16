@@ -227,7 +227,7 @@ function createHashTooltipView(view: EditorView) {
       btn.setAttribute("aria-selected", String(idx === session.activeIdx));
 
       const titleWrap = el("span", "cm-hash-title");
-      titleWrap.append(el("span", "cm-hash-num", formatItemNum(item, "Draft")), ` ${item.title}`);
+      titleWrap.append(el("span", "cm-hash-num", formatItemNum(item)), ` ${item.title}`);
 
       const tag = item.labels[0] || Object.values(item.fields).map(formatFieldValue).find(Boolean) || "";
       btn.append(titleWrap, el("span", "cm-hash-tag", tag));

@@ -80,10 +80,13 @@ export async function rehomeLocalForRemote(
     }
   }
 
+  const publishedItems = items.filter((it) => it.syncStatus !== "draft");
+  const draftItems = items.filter((it) => it.syncStatus === "draft");
+
   const oldFieldsById = new Map(oldFields.map((f) => [f.id, f]));
   const targetFieldsByKey = new Map((targetBoot.project?.fields ?? []).map((f) => [`${f.name.trim().toLowerCase()}:${f.dataType}`, f]));
   const oldNumToLocalId = new Map<number, string>();
-  for (const it of items) {
+  for (const it of publishedItems) {
     if (it.issueNumber != null) oldNumToLocalId.set(it.issueNumber, it.localId);
   }
 
@@ -99,7 +102,7 @@ export async function rehomeLocalForRemote(
 
   let lastLabelJobId: number | null = null;
   const labelOutboxStmts: SqlStatement[] = [];
-  for (const it of items) {
+  for (const it of publishedItems) {
     for (const name of it.labels) {
       const lower = name.toLowerCase();
       if (targetLabelLower.has(lower)) continue;
@@ -119,13 +122,17 @@ export async function rehomeLocalForRemote(
   const mediaUrlToOpfs = new Map<string, string>();
   const mediaJobByFilename = new Map<string, number>();
   if (!opts.sameRepo) {
+    const publishedBodies = [...publishedItems.map((it) => it.body), ...pendingComments.map((c) => c.body)];
     for (const m of mediaRows) {
       if (!opfsAvailable.has(m.asset_id)) continue;
       if (m.remote_url) mediaUrlToOpfs.set(m.remote_url, `opfs://${m.filename}`);
       stmts.push(buildResetMediaLocalStmt(m.asset_id));
-      const jobId = nextOutboxId++;
-      stmts.push(buildRehomeOutboxStmt(jobId, "UPLOAD_MEDIA", m.asset_id, null, { filename: m.filename, repoPath: m.repo_path, mimeType: m.mime_type }, now));
-      mediaJobByFilename.set(m.filename, jobId);
+      const referencedByPublished = publishedBodies.some((b) => b.includes(`opfs://${m.filename}`) || (m.remote_url ? b.includes(m.remote_url) : false));
+      if (referencedByPublished) {
+        const jobId = nextOutboxId++;
+        stmts.push(buildRehomeOutboxStmt(jobId, "UPLOAD_MEDIA", m.asset_id, null, { filename: m.filename, repoPath: m.repo_path, mimeType: m.mime_type }, now));
+        mediaJobByFilename.set(m.filename, jobId);
+      }
     }
   }
 
@@ -152,7 +159,7 @@ export async function rehomeLocalForRemote(
     return deps.length > 0 ? Math.max(...deps) : null;
   };
 
-  for (const it of items) {
+  for (const it of publishedItems) {
     const nextBody = rewriteBodyForTarget(it.body);
     const nextFields = remapFieldsForTarget(it.fields, oldFieldsById, targetFieldsByKey);
     const nextSnap: ItemSnapshot = {
@@ -194,6 +201,17 @@ export async function rehomeLocalForRemote(
     createJobByLocalId.set(it.localId, jobId);
   }
 
+  for (const it of draftItems) {
+    const nextSnap: ItemSnapshot = {
+      title: it.title,
+      body: rewriteBodyForTarget(it.body),
+      state: it.state,
+      labels: it.labels,
+      fields: remapFieldsForTarget(it.fields, oldFieldsById, targetFieldsByKey),
+    };
+    stmts.push(...buildUpdateItemStmts(it.localId, nextSnap, { syncStatus: "draft", syncError: "" }, { skipLinks: true }));
+  }
+
   if (!opts.sameRepo) stmts.push(buildDeleteSyncedCommentsStmt());
   const lastCommentJobByItem = new Map<string, number>();
   for (const c of pendingComments) {
@@ -207,7 +225,7 @@ export async function rehomeLocalForRemote(
 
   await db.execBatch(["items", "item_comments", "item_links", "item_urls", "labels", "outbox", "media_assets", "sync_meta"], stmts);
 
-  return { itemCount: items.length, keptIssueIds };
+  return { itemCount: publishedItems.length, keptIssueIds };
 }
 
 export async function clearRemoteProjectItems(

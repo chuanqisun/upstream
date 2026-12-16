@@ -67,6 +67,7 @@ export const MarkdownFieldComponent = component((props: MarkdownFieldProps) => {
   const resetEffect$ = new Observable<void>(() => {
     const sub = props.resetMode$?.subscribe(() => {
       if (mode$.value !== "write") mode$.next("write");
+      queueMicrotask(() => editorEl?.reset());
     });
     return () => sub?.unsubscribe();
   });

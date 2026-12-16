@@ -157,18 +157,19 @@ async function openAndVerifyDatabase(): Promise<{ backend: StorageBackend; schem
     }
 
     if (version !== SCHEMA_VERSION) {
-      let pendingOutbox = 0;
+      let pendingLocal = 0;
       try {
-        pendingOutbox = Number(db!.selectValue("SELECT COUNT(*) FROM outbox") ?? 0);
+        pendingLocal =
+          Number(db!.selectValue("SELECT COUNT(*) FROM outbox") ?? 0) + Number(db!.selectValue("SELECT COUNT(*) FROM items WHERE sync_status = 'draft'") ?? 0);
       } catch {
-        pendingOutbox = 0;
+        pendingLocal = 0;
       }
-      if (pendingOutbox === 0) {
+      if (pendingLocal === 0) {
         return { backend: await wipeAndReopen() };
       }
       return {
         backend,
-        schemaError: `Local DB schema v${version} differs from app schema v${SCHEMA_VERSION} with ${pendingOutbox} queued outbox item(s). Export or Reset & Re-sync in Settings.`,
+        schemaError: `Local DB schema v${version} differs from app schema v${SCHEMA_VERSION} with ${pendingLocal} local draft/outbox item(s). Export or Reset & Re-sync in Settings.`,
       };
     }
 

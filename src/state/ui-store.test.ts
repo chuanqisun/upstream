@@ -1,8 +1,9 @@
 import { firstValueFrom } from "rxjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLocalItem } from "../db/mutations";
+import { createLocalItem, saveLocalDraft } from "../db/mutations";
 import { createNodeSqliteDb } from "../db/node-db";
 import type { DatabasePort } from "../db/port";
+import { getItemByLocalId } from "../db/queries";
 import { itemRefFromItem } from "../domain/item";
 import { createMemoryMediaStore } from "../media/opfs-store";
 import { createUiStore } from "./ui-store";
@@ -401,6 +402,159 @@ describe("UiStore URL-backed navigation and state transitions", () => {
       await tick();
       expect(await firstValueFrom(ui.sort$)).toBeNull();
       expect(env.search).toBe("");
+    } finally {
+      sub.unsubscribe();
+      ws.dispose();
+    }
+  });
+
+  it("supports blank-to-draft materialization, parallel drafts, All-only visibility, suspend/resume, reload, and one-click discard", async () => {
+    const env = installMockBrowserUrl("");
+    db = createNodeSqliteDb();
+    await db.execBatch(
+      ["project_fields", "project_views"],
+      [
+        {
+          sql: "INSERT INTO project_fields (id, name, data_type, options_json) VALUES (?, ?, ?, ?)",
+          params: [
+            "F_CAT",
+            "Category",
+            "SINGLE_SELECT",
+            JSON.stringify([
+              { id: "O_TOOLS", name: "Tools", color: "BLUE" },
+              { id: "O_PAPER", name: "Paper", color: "GREEN" },
+            ]),
+          ],
+        },
+        {
+          sql: "INSERT INTO project_views (id, number, name, layout, filter, visible_field_ids_json) VALUES (?, ?, ?, ?, ?, ?)",
+          params: ["V_TOOLS", 2, "Tools", "TABLE_LAYOUT", "category:Tools", "[]"],
+        },
+      ],
+    );
+    const existing = await createLocalItem(db, { title: "Existing Tool", body: "", state: "OPEN", labels: [], fields: { F_CAT: "Tools" } });
+    await db.execBatch(["items"], [{ sql: "UPDATE items SET issue_number = 5, sync_status = 'synced' WHERE local_id = ?", params: [existing.localId] }]);
+
+    const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore() });
+    const ui = createUiStore(ws);
+    const sub = ui.lifecycleEffect$.subscribe();
+
+    try {
+      await tick();
+
+      // 1. Blank New item in Tools view does NOT materialize until content is entered; closing leaves 0 drafts
+      ui.selectView(2);
+      await flushMicrotasks();
+      ui.startCreate("");
+      const blankSession = await firstValueFrom(ui.formSession$);
+      expect(blankSession?.mode).toBe("draft");
+      expect(blankSession?.localId).toBeNull();
+      expect(blankSession?.draft.fields).toEqual({ F_CAT: "Tools" });
+      expect(await firstValueFrom(ui.selectedLocalId$)).toBeNull();
+      ui.closeDetail();
+      await tick();
+      expect((await firstValueFrom(ws.allItems$)).filter((i) => i.syncStatus === "draft")).toHaveLength(0);
+
+      // 2. Typing content materializes draft keeping the same session.id and pushing ?item=local:<id>
+      ui.startCreate("");
+      const initialId = (await firstValueFrom(ui.formSession$))!.id;
+      ui.updateDraft((d) => ({ ...d, title: "Draft One" }));
+      await flushMicrotasks();
+      const matSession = (await firstValueFrom(ui.formSession$))!;
+      expect(matSession.id).toBe(initialId);
+      expect(matSession.localId).toBeTruthy();
+      const draft1Id = matSession.localId!;
+      expect(env.search).toBe(`?view=2&item=local%3A${draft1Id}`);
+      await tick();
+      expect((await getItemByLocalId(db, draft1Id))?.title).toBe("Draft One");
+
+      // 3. Starting a second draft in parallel suspends & persists Draft 1
+      ui.updateDraft((d) => ({ ...d, body: "Draft 1 body before switching" }));
+      ui.startCreate("Draft Two");
+      await tick();
+      const draft2Id = (await firstValueFrom(ui.formSession$))!.localId!;
+      expect(draft2Id).not.toBe(draft1Id);
+      expect((await getItemByLocalId(db, draft1Id))?.body).toBe("Draft 1 body before switching");
+      expect((await getItemByLocalId(db, draft2Id))?.title).toBe("Draft Two");
+
+      // 4. Drafts appear ONLY in All (pinned above sorted items) and are excluded from GitHub views & viewCounts
+      const counts = await firstValueFrom(ui.viewCounts$);
+      expect(counts.get(null)).toBe(3); // 1 synced + 2 drafts
+      expect(counts.get(2)).toBe(1); // Tools view excludes both drafts even though both have F_CAT: Tools!
+      expect((await firstValueFrom(ui.list$)).items.map((i) => i.localId)).toEqual([existing.localId]);
+
+      ui.selectView(null);
+      ui.toggleSort("title", "asc");
+      await flushMicrotasks();
+      const allSorted = (await firstValueFrom(ui.list$)).items;
+      expect(allSorted.slice(0, 2).every((i) => i.syncStatus === "draft")).toBe(true);
+      expect(allSorted[2].localId).toBe(existing.localId);
+
+      // 5. Navigating away to #5 preserves Draft 2; browser Back resumes Draft 2 directly in DetailForm
+      ui.updateDraft((d) => ({ ...d, body: "Autosaved on nav away" }));
+      ui.selectItem("5");
+      await tick();
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(true);
+      expect((await getItemByLocalId(db, draft2Id))?.body).toBe("Autosaved on nav away");
+
+      env.back();
+      await tick();
+      const resumed = await firstValueFrom(ui.formSession$);
+      expect(resumed?.mode).toBe("draft");
+      expect(resumed?.localId).toBe(draft2Id);
+      expect(resumed?.draft.body).toBe("Autosaved on nav away");
+
+      // 6. One-click discard removes active Draft 2 cleanly and also handles Edit mode discard back to reader
+      await ui.discardForm();
+      await tick();
+      expect(await getItemByLocalId(db, draft2Id)).toBeNull();
+      expect(await firstValueFrom(ui.formSession$)).toBeNull();
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBeNull();
+      expect(await getItemByLocalId(db, draft1Id)).not.toBeNull();
+
+      ui.selectItem("5");
+      await tick();
+      const item5 = await firstValueFrom(ui.selectedItem$);
+      ui.startEdit(item5!);
+      expect((await firstValueFrom(ui.formSession$))?.mode).toBe("edit");
+      await ui.discardForm();
+      expect(await firstValueFrom(ui.formSession$)).toBeNull();
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(true);
+      expect(await firstValueFrom(ui.selectedItemRef$)).toBe("5");
+
+      // 7. Reverting a newly materialized draft back to empty auto-prunes on close
+      ui.startCreate("");
+      ui.updateDraft((d) => ({ ...d, title: "Temp" }));
+      const tempId = (await firstValueFrom(ui.formSession$))!.localId!;
+      await tick();
+      expect(await getItemByLocalId(db, tempId)).not.toBeNull();
+      ui.updateDraft((d) => ({ ...d, title: "" }));
+      ui.closeDetail();
+      await tick();
+      expect(await getItemByLocalId(db, tempId)).toBeNull();
+    } finally {
+      sub.unsubscribe();
+      ws.dispose();
+    }
+  });
+
+  it("resumes a persisted draft directly in DetailForm after cold reload on ?item=local:<id>", async () => {
+    db = createNodeSqliteDb();
+    await saveLocalDraft(db, "reload-draft-1", { title: "Survived Reload", body: "Important notes", state: "OPEN", labels: [], fields: {} });
+    installMockBrowserUrl("?item=local:reload-draft-1");
+
+    const ws = createWorkspaceStore({ db, mediaStore: createMemoryMediaStore() });
+    const ui = createUiStore(ws);
+    const sub = ui.lifecycleEffect$.subscribe();
+
+    try {
+      await tick();
+      const session = await firstValueFrom(ui.formSession$);
+      expect(session?.mode).toBe("draft");
+      expect(session?.localId).toBe("reload-draft-1");
+      expect(session?.draft.title).toBe("Survived Reload");
+      expect(session?.draft.body).toBe("Important notes");
+      expect(await firstValueFrom(ui.isDetailReadMode$)).toBe(false);
     } finally {
       sub.unsubscribe();
       ws.dispose();

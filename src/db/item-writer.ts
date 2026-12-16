@@ -30,17 +30,23 @@ export interface ItemRowWriteExtras {
   isLocked?: boolean;
 }
 
-export function buildSyncItemIndexStmts(localId: string, body: string, fields: Record<string, FieldValue>): SqlStatement[] {
+export interface ItemIndexOptions {
+  skipLinks?: boolean;
+}
+
+export function buildSyncItemIndexStmts(localId: string, body: string, fields: Record<string, FieldValue>, opts?: ItemIndexOptions): SqlStatement[] {
   const stmts: SqlStatement[] = [{ sql: "DELETE FROM item_links WHERE source_local_id = ?", params: [localId] }];
-  for (const num of extractIssueRefs(body)) {
-    stmts.push({ sql: "INSERT OR IGNORE INTO item_links (source_local_id, target_issue_number, target_local_id) VALUES (?, ?, '')", params: [localId, num] });
-  }
-  for (const targetLocalId of extractLocalRefs(body)) {
-    if (targetLocalId !== localId) {
-      stmts.push({
-        sql: "INSERT OR IGNORE INTO item_links (source_local_id, target_issue_number, target_local_id) VALUES (?, 0, ?)",
-        params: [localId, targetLocalId],
-      });
+  if (!opts?.skipLinks) {
+    for (const num of extractIssueRefs(body)) {
+      stmts.push({ sql: "INSERT OR IGNORE INTO item_links (source_local_id, target_issue_number, target_local_id) VALUES (?, ?, '')", params: [localId, num] });
+    }
+    for (const targetLocalId of extractLocalRefs(body)) {
+      if (targetLocalId !== localId) {
+        stmts.push({
+          sql: "INSERT OR IGNORE INTO item_links (source_local_id, target_issue_number, target_local_id) VALUES (?, 0, ?)",
+          params: [localId, targetLocalId],
+        });
+      }
     }
   }
 
@@ -52,7 +58,7 @@ export function buildSyncItemIndexStmts(localId: string, body: string, fields: R
   return stmts;
 }
 
-export function buildInsertItemStmts(localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras): SqlStatement[] {
+export function buildInsertItemStmts(localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras, indexOpts?: ItemIndexOptions): SqlStatement[] {
   const now = new Date().toISOString();
   const fields = normalizeFieldsMap(snap.fields);
   return [
@@ -93,11 +99,11 @@ export function buildInsertItemStmts(localId: string, snap: ItemSnapshot, extras
         extras.isLocked ? 1 : 0,
       ],
     },
-    ...buildSyncItemIndexStmts(localId, snap.body, fields),
+    ...buildSyncItemIndexStmts(localId, snap.body, fields, indexOpts),
   ];
 }
 
-export function buildUpdateItemStmts(localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras = {}): SqlStatement[] {
+export function buildUpdateItemStmts(localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras = {}, indexOpts?: ItemIndexOptions): SqlStatement[] {
   const fields = normalizeFieldsMap(snap.fields);
   const sets: string[] = ["state = ?", "title = ?", "body = ?", "labels_json = ?", "labels_text = ?", "fields_json = ?", "fields_text = ?"];
   const params: SqlParam[] = [
@@ -134,18 +140,18 @@ export function buildUpdateItemStmts(localId: string, snap: ItemSnapshot, extras
   if (extras.isLocked !== undefined) pushCol("is_locked", extras.isLocked ? 1 : 0);
 
   params.push(localId);
-  return [{ sql: `UPDATE items SET ${sets.join(", ")} WHERE local_id = ?`, params }, ...buildSyncItemIndexStmts(localId, snap.body, fields)];
+  return [{ sql: `UPDATE items SET ${sets.join(", ")} WHERE local_id = ?`, params }, ...buildSyncItemIndexStmts(localId, snap.body, fields, indexOpts)];
 }
 
 async function execAll(tx: SqlTx, stmts: readonly SqlStatement[]): Promise<void> {
   for (const st of stmts) await tx.exec(st.sql, st.params);
 }
 
-export const syncItemIndexes = (tx: SqlTx, localId: string, body: string, fields: Record<string, FieldValue>) =>
-  execAll(tx, buildSyncItemIndexStmts(localId, body, fields));
+export const syncItemIndexes = (tx: SqlTx, localId: string, body: string, fields: Record<string, FieldValue>, opts?: ItemIndexOptions) =>
+  execAll(tx, buildSyncItemIndexStmts(localId, body, fields, opts));
 
-export const insertItemRow = (tx: SqlTx, localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras) =>
-  execAll(tx, buildInsertItemStmts(localId, snap, extras));
+export const insertItemRow = (tx: SqlTx, localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras, indexOpts?: ItemIndexOptions) =>
+  execAll(tx, buildInsertItemStmts(localId, snap, extras, indexOpts));
 
-export const updateItemRow = (tx: SqlTx, localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras = {}) =>
-  execAll(tx, buildUpdateItemStmts(localId, snap, extras));
+export const updateItemRow = (tx: SqlTx, localId: string, snap: ItemSnapshot, extras: ItemRowWriteExtras = {}, indexOpts?: ItemIndexOptions) =>
+  execAll(tx, buildUpdateItemStmts(localId, snap, extras, indexOpts));

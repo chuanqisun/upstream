@@ -165,6 +165,10 @@ export async function getItemByIssueNumber(db: DatabasePort, issueNumber: number
   return rows[0] ? hydrateItem(rows[0]) : null;
 }
 
+const activeItemSql = (a = "") => `${a}is_archived = 0 AND ${a}item_type != 'DRAFT_ISSUE'`;
+const draftFirstOrderSql = (a = "") =>
+  `CASE ${a}sync_status WHEN 'draft' THEN 0 WHEN 'pending_create' THEN 1 ELSE 2 END ASC, CASE WHEN ${a}sync_status IN ('draft', 'pending_create') THEN ${a}local_updated_at ELSE '' END DESC`;
+
 export async function queryAllItems(db: DatabasePort): Promise<KnowledgeItemSummary[]> {
   const rows = await db.query<RawItemRow>(
     `SELECT i.*,
@@ -173,24 +177,22 @@ export async function queryAllItems(db: DatabasePort): Promise<KnowledgeItemSumm
         JOIN items s ON s.local_id = l.source_local_id
         WHERE ((i.issue_number IS NOT NULL AND l.target_issue_number = i.issue_number)
            OR l.target_local_id = i.local_id)
-          AND s.is_archived = 0 AND s.item_type != 'DRAFT_ISSUE') AS incoming_count
+          AND ${activeItemSql("s.")} AND s.sync_status != 'draft') AS incoming_count
      FROM items i
-     WHERE i.is_archived = 0 AND i.item_type != 'DRAFT_ISSUE'
-     ORDER BY
-       CASE WHEN i.sync_status = 'pending_create' THEN 0 ELSE 1 END ASC,
-       COALESCE(i.issue_number, 999999999) DESC,
-       i.remote_updated_at DESC,
-       i.local_updated_at DESC`,
+     WHERE ${activeItemSql("i.")}
+     ORDER BY ${draftFirstOrderSql("i.")}, COALESCE(i.issue_number, 999999999) DESC, i.remote_updated_at DESC, i.local_updated_at DESC`,
   );
   return rows.map(hydrateItemSummary);
 }
 
-export async function searchItemsFts(db: DatabasePort, rawQuery: string, limit = 8): Promise<KnowledgeItem[]> {
+export async function searchItemsFts(db: DatabasePort, rawQuery: string, limit = 8, opts?: { includeDrafts?: boolean }): Promise<KnowledgeItem[]> {
+  const draftClause = opts?.includeDrafts ? "" : " AND sync_status != 'draft'";
+  const aliasedDraftClause = opts?.includeDrafts ? "" : " AND i.sync_status != 'draft'";
   const trimmed = rawQuery.trim();
   if (!trimmed) {
     const rows = await db.query<RawItemRow>(
-      `SELECT * FROM items WHERE is_archived = 0 AND item_type != 'DRAFT_ISSUE'
-       ORDER BY CASE WHEN sync_status = 'pending_create' THEN 0 ELSE 1 END ASC, remote_updated_at DESC, local_updated_at DESC LIMIT ?`,
+      `SELECT * FROM items WHERE ${activeItemSql()}${draftClause}
+       ORDER BY ${draftFirstOrderSql()}, remote_updated_at DESC, local_updated_at DESC LIMIT ?`,
       [limit],
     );
     return rows.map(hydrateItem);
@@ -201,7 +203,8 @@ export async function searchItemsFts(db: DatabasePort, rawQuery: string, limit =
     return q
       ? db.query<RawItemRow>(
           `SELECT i.* FROM items_fts f JOIN items i ON i.rowid = f.rowid
-           WHERE items_fts MATCH ? AND i.is_archived = 0 AND i.item_type != 'DRAFT_ISSUE' ORDER BY bm25(items_fts) ASC, i.remote_updated_at DESC LIMIT ?`,
+           WHERE items_fts MATCH ? AND ${activeItemSql("i.")}${aliasedDraftClause}
+           ORDER BY bm25(items_fts) ASC, i.remote_updated_at DESC, i.local_updated_at DESC LIMIT ?`,
           [q, limit],
         )
       : Promise.resolve([]);
@@ -210,7 +213,7 @@ export async function searchItemsFts(db: DatabasePort, rawQuery: string, limit =
   const digits = trimmed.replace(/^#/, "");
   if (/^\d+$/.test(digits)) {
     const numRows = await db.query<RawItemRow>(
-      "SELECT * FROM items WHERE is_archived = 0 AND item_type != 'DRAFT_ISSUE' AND CAST(issue_number AS TEXT) LIKE ? ORDER BY issue_number DESC LIMIT ?",
+      `SELECT * FROM items WHERE ${activeItemSql()}${draftClause} AND CAST(issue_number AS TEXT) LIKE ? ORDER BY issue_number DESC LIMIT ?`,
       [`${digits}%`, limit],
     );
     if (numRows.length >= limit) return numRows.map(hydrateItem);
@@ -241,7 +244,7 @@ export async function findPotentialDuplicates(
     const rows = await db.query<RawItemRow>(
       `SELECT DISTINCT i.* FROM item_urls u
        JOIN items i ON i.local_id = u.item_local_id
-       WHERE i.is_archived = 0 AND i.item_type != 'DRAFT_ISSUE' AND u.normalized_url IN (${placeholders})`,
+       WHERE ${activeItemSql("i.")} AND u.normalized_url IN (${placeholders})`,
       list,
     );
     for (const row of rows) {
@@ -254,7 +257,7 @@ export async function findPotentialDuplicates(
   const similar: KnowledgeItem[] = [];
   const titleQuery = input.title?.trim() || "";
   if (titleQuery.length >= 3) {
-    for (const hit of await searchItemsFts(db, titleQuery, 5)) {
+    for (const hit of await searchItemsFts(db, titleQuery, 5, { includeDrafts: true })) {
       if (hit.localId === input.excludeLocalId || exactIds.has(hit.localId)) continue;
       similar.push(hit);
     }
@@ -279,7 +282,7 @@ export async function getBacklinks(
       `SELECT DISTINCT 'out' AS _dir, i.* FROM item_links l
        JOIN items i ON (l.target_issue_number > 0 AND i.issue_number = l.target_issue_number)
                     OR (l.target_local_id != '' AND i.local_id = l.target_local_id)
-       WHERE l.source_local_id = ? AND i.local_id != ? AND i.is_archived = 0 AND i.item_type != 'DRAFT_ISSUE'`,
+       WHERE l.source_local_id = ? AND i.local_id != ? AND ${activeItemSql("i.")} AND i.sync_status != 'draft'`,
     );
     params.push(item.localId, item.localId);
   }
@@ -288,7 +291,7 @@ export async function getBacklinks(
       `SELECT DISTINCT 'in' AS _dir, i.* FROM item_links l
        JOIN items i ON i.local_id = l.source_local_id
        WHERE ((? > 0 AND l.target_issue_number = ?) OR l.target_local_id = ?)
-         AND i.local_id != ? AND i.is_archived = 0 AND i.item_type != 'DRAFT_ISSUE'`,
+         AND i.local_id != ? AND ${activeItemSql("i.")} AND i.sync_status != 'draft'`,
     );
     params.push(item.issueNumber ?? 0, item.issueNumber ?? 0, item.localId, item.localId);
   }
@@ -307,16 +310,18 @@ export interface SyncBindingState {
   bound: { owner: string; repo: string; projectNumber: number; repoId: string; projectId: string } | null;
   totalItems: number;
   unsyncedItems: number;
+  draftItems: number;
   outboxCount: number;
 }
 
 export async function getSyncBindingState(db: DatabasePort): Promise<SyncBindingState> {
   const [meta, counts] = await Promise.all([
     getAllSyncMeta(db),
-    db.query<{ totalItems: number; unsyncedItems: number; outboxCount: number }>(
+    db.query<{ totalItems: number; unsyncedItems: number; draftItems: number; outboxCount: number }>(
       `SELECT
-        (SELECT COUNT(*) FROM items) AS totalItems,
-        (SELECT COUNT(*) FROM items WHERE sync_status != 'synced') AS unsyncedItems,
+        (SELECT COUNT(*) FROM items WHERE sync_status != 'draft') AS totalItems,
+        (SELECT COUNT(*) FROM items WHERE sync_status NOT IN ('synced', 'draft')) AS unsyncedItems,
+        (SELECT COUNT(*) FROM items WHERE sync_status = 'draft') AS draftItems,
         (SELECT COUNT(*) FROM outbox) AS outboxCount`,
     ),
   ]);
@@ -330,6 +335,7 @@ export async function getSyncBindingState(db: DatabasePort): Promise<SyncBinding
     bound,
     totalItems: Number(c?.totalItems ?? 0),
     unsyncedItems: Number(c?.unsyncedItems ?? 0),
+    draftItems: Number(c?.draftItems ?? 0),
     outboxCount: Number(c?.outboxCount ?? 0),
   };
 }

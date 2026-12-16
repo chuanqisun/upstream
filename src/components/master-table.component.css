@@ -153,6 +153,18 @@
         background: color-mix(in srgb, var(--fgColor-accent) 20%, transparent);
       }
 
+      &[data-sync="draft"] td {
+        background: color-mix(in srgb, var(--bgColor-muted) 55%, transparent);
+      }
+
+      &[data-sync="draft"]:hover td {
+        background: var(--bgColor-neutral-hover);
+      }
+
+      &[data-sync="draft"][aria-selected="true"] td {
+        background: var(--bgColor-accent-muted);
+      }
+
       &[data-sync="conflict"] td.col-num {
         color: var(--fgColor-attention);
       }
@@ -221,6 +233,12 @@
         margin-block: calc(-1 * var(--s1));
         overflow: hidden;
         text-overflow: ellipsis;
+
+        &.is-untitled {
+          color: var(--fgColor-muted);
+          font-style: italic;
+          font-weight: 400;
+        }
       }
 
       & .compact-meta {

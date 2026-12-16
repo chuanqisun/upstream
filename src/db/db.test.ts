@@ -2,10 +2,12 @@ import { firstValueFrom } from "rxjs";
 import { afterEach, describe, expect, it } from "vitest";
 import { fieldKey, type ItemDraft } from "../domain/item";
 import { normalizeUrlForDedup, rewriteLocalRef, rewriteOpfsMediaUrl } from "../domain/text";
-import { createLocalItem, revertItemToServerState, updateLocalItem } from "./mutations";
+import { createLocalItem, discardLocalDraft, publishLocalDraft, revertItemToServerState, saveLocalDraft, updateLocalItem } from "./mutations";
 import { createNodeSqliteDb } from "./node-db";
 import type { DatabasePort } from "./port";
-import { findPotentialDuplicates, getBacklinks, getItemByLocalId, getOutboxJobs, queryAllItems, searchItemsFts } from "./queries";
+import { findPotentialDuplicates, getBacklinks, getItemByLocalId, getOutboxJobs, getSyncBindingState, queryAllItems, searchItemsFts } from "./queries";
+import { createMemoryMediaStore } from "../media/opfs-store";
+import { saveLocalMedia } from "../media/resolver";
 
 function makeDraft(overrides: Partial<ItemDraft> = {}): ItemDraft {
   return {
@@ -302,5 +304,95 @@ describe("Domain & SQLite Local Layer", () => {
     const jobsAfter = await getOutboxJobs(db);
     const updatedJobC = jobsAfter.find((j) => j.entityLocalId === c.localId)!;
     expect(updatedJobC.dependsOnId).toBe(jobB.id);
+  });
+
+  it("persists local drafts without outbox jobs, isolates # search/backlinks, defers media uploads, and GCs orphaned media on discard", async () => {
+    db = createNodeSqliteDb();
+    const media = createMemoryMediaStore();
+
+    const real = await createLocalItem(db, makeDraft({ title: "Published Target", body: "Existing" }));
+    await db.execBatch(["items"], [{ sql: "UPDATE items SET issue_number = 42, sync_status = 'synced' WHERE local_id = ?", params: [real.localId] }]);
+    await db.execBatch(["outbox"], [{ sql: "DELETE FROM outbox" }]);
+
+    // Deferred draft media stays local_only with zero UPLOAD_MEDIA outbox jobs
+    const sharedImg = await saveLocalMedia(db, media, new Uint8Array([1, 2, 3]), "image/png", undefined, { deferUpload: true });
+    const orphanImg = await saveLocalMedia(db, media, new Uint8Array([4, 5, 6]), "image/png", undefined, { deferUpload: true });
+    expect(await getOutboxJobs(db)).toEqual([]);
+
+    // Draft A stores verbatim empty title, skips item_links, indexes item_urls, and creates zero outbox jobs
+    const draftAId = "draft-a";
+    await saveLocalDraft(
+      db,
+      draftAId,
+      makeDraft({
+        title: "",
+        body: `Notes referencing #42 with https://example.com/draft-dup ![a](opfs://${orphanImg.filename}) ![s](opfs://${sharedImg.filename})`,
+        labels: ["BrandNewDraftLabel"],
+      }),
+    );
+    const draftA = await getItemByLocalId(db, draftAId);
+    expect(draftA?.syncStatus).toBe("draft");
+    expect(draftA?.title).toBe("");
+    expect(await getOutboxJobs(db)).toEqual([]);
+
+    const draftBId = "draft-b";
+    await saveLocalDraft(
+      db,
+      draftBId,
+      makeDraft({
+        title: "Parallel Draft B",
+        body: `Reuses ![s](opfs://${sharedImg.filename}) and mentions #42`,
+      }),
+    );
+
+    // Search excludes drafts by default (# completion safety), includes them when includeDrafts: true (Omnibox)
+    expect((await searchItemsFts(db, "", 10)).map((i) => i.localId)).toEqual([real.localId]);
+    expect(await searchItemsFts(db, "Parallel", 10)).toEqual([]);
+    expect((await searchItemsFts(db, "Parallel", 10, { includeDrafts: true })).map((i) => i.localId)).toEqual([draftBId]);
+    const omniRecent = await searchItemsFts(db, "", 10, { includeDrafts: true });
+    expect(omniRecent.slice(0, 2).map((i) => i.syncStatus)).toEqual(["draft", "draft"]);
+
+    // Backlinks exclude unpublished drafts, while duplicate detection still catches duplicate draft URLs
+    expect((await getBacklinks(db, { localId: real.localId, issueNumber: 42 })).incoming).toEqual([]);
+    const dupRes = await findPotentialDuplicates(db, { texts: ["https://example.com/draft-dup"], excludeLocalId: draftBId });
+    expect(dupRes.exact.map((i) => i.localId)).toEqual([draftAId]);
+
+    // Binding counts separate draftItems from totalItems and unsyncedItems
+    expect(await getSyncBindingState(db)).toEqual({ bound: null, totalItems: 1, unsyncedItems: 0, draftItems: 2, outboxCount: 0 });
+
+    // Discarding draftA GCs orphanImg (unreferenced) while preserving sharedImg (still referenced by draftB)
+    const discardedReal = await discardLocalDraft(db, real.localId);
+    expect(discardedReal.deleted).toBe(false);
+    const discardedA = await discardLocalDraft(db, draftAId);
+    expect(discardedA).toEqual({ deleted: true, orphanMediaFilenames: [orphanImg.filename] });
+    expect(await getItemByLocalId(db, draftAId)).toBeNull();
+    expect(await db.query("SELECT * FROM media_assets WHERE filename = ?", [orphanImg.filename])).toEqual([]);
+    expect(await db.query("SELECT * FROM media_assets WHERE filename = ?", [sharedImg.filename])).toHaveLength(1);
+
+    // Publishing draftB transitions in-place to pending_create, populates item_links, and queues UPLOAD_MEDIA + CREATE_ITEM
+    const published = await publishLocalDraft(
+      db,
+      draftBId,
+      makeDraft({
+        title: "Parallel Draft B",
+        body: `Reuses ![s](opfs://${sharedImg.filename}) and mentions #42`,
+        labels: ["NewOnPublish"],
+      }),
+    );
+    expect(published.localId).toBe(draftBId);
+    expect(published.syncStatus).toBe("pending_create");
+    expect((await getBacklinks(db, { localId: real.localId, issueNumber: 42 })).incoming.map((i) => i.localId)).toEqual([draftBId]);
+
+    const jobs = await getOutboxJobs(db);
+    expect(jobs.map((j) => j.opType)).toEqual(["CREATE_LABEL", "UPLOAD_MEDIA", "CREATE_ITEM"]);
+    const createJob = jobs.find((j) => j.opType === "CREATE_ITEM")!;
+    const mediaJob = jobs.find((j) => j.opType === "UPLOAD_MEDIA")!;
+    expect(createJob.dependsOnId).toBe(mediaJob.id);
+
+    // Late autosave cannot overwrite or revert an already-published item or its item_urls back to draft
+    await saveLocalDraft(db, draftBId, makeDraft({ title: "Stale autosave", body: "https://example.com/stale-draft-url" }));
+    expect((await getItemByLocalId(db, draftBId))?.syncStatus).toBe("pending_create");
+    expect((await getItemByLocalId(db, draftBId))?.title).toBe("Parallel Draft B");
+    expect((await findPotentialDuplicates(db, { texts: ["https://example.com/stale-draft-url"] })).exact).toEqual([]);
   });
 });

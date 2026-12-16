@@ -45,7 +45,7 @@ function renderPlainText(text: string, handlers: MarkdownRenderHandlers): Array<
     if (part.startsWith("#local:")) {
       const targetId = part.slice(7);
       const title = handlers.draftTitles?.get(targetId);
-      const label = title ? `@Draft: ${title.slice(0, 28)}${title.length > 28 ? "…" : ""}` : `@Draft:${targetId.slice(0, 6)}`;
+      const label = title ? `@Local: ${title.slice(0, 28)}${title.length > 28 ? "…" : ""}` : `@Local:${targetId.slice(0, 6)}`;
       return renderRefChip(`local:${targetId}`, label, handlers.onJumpItem);
     }
     if (/^#\d+$/.test(part)) {

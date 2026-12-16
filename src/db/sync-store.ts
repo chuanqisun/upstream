@@ -142,7 +142,7 @@ export async function applyResolvedLocalRefPropagation(
 
       const fields = JSON.parse(row.fields_json || "{}") as Record<string, FieldValue>;
       await tx.exec("UPDATE items SET body = ? WHERE local_id = ?", [updatedBody, row.local_id]);
-      await syncItemIndexes(tx, row.local_id, updatedBody, fields);
+      await syncItemIndexes(tx, row.local_id, updatedBody, fields, { skipLinks: row.sync_status === "draft" });
 
       if (row.issue_id && row.sync_status !== "pending_create") {
         const dirty = [...new Set<MergeableField>([...(JSON.parse(row.dirty_fields_json || "[]") as MergeableField[]), "body"])];
@@ -176,13 +176,16 @@ export async function finalizeMediaAssetUpload(
   const likePattern = `%opfs://${filename}%`;
   await db.transaction(["media_assets", "items", "item_comments", "item_links", "item_urls", "outbox"], async (tx) => {
     await tx.exec("UPDATE media_assets SET remote_url = ?, upload_state = 'uploaded' WHERE asset_id = ?", [remoteUrl, assetId]);
-    const rows = await tx.query<{ local_id: string; body: string; fields_json: string }>("SELECT local_id, body, fields_json FROM items WHERE body LIKE ?", [
-      likePattern,
-    ]);
+    const rows = await tx.query<{ local_id: string; body: string; fields_json: string; sync_status: string }>(
+      "SELECT local_id, body, fields_json, sync_status FROM items WHERE body LIKE ?",
+      [likePattern],
+    );
     for (const row of rows) {
       const nextBody = rewriteBody(row.body);
       await tx.exec("UPDATE items SET body = ? WHERE local_id = ?", [nextBody, row.local_id]);
-      await syncItemIndexes(tx, row.local_id, nextBody, JSON.parse(row.fields_json || "{}") as Record<string, FieldValue>);
+      await syncItemIndexes(tx, row.local_id, nextBody, JSON.parse(row.fields_json || "{}") as Record<string, FieldValue>, {
+        skipLinks: row.sync_status === "draft",
+      });
     }
     await rewritePendingCommentBodiesInTx(tx, likePattern, rewriteBody);
     await execOutboxStmt(tx, buildOutboxDeleteStmt({ entityLocalId: assetId, opType: "UPLOAD_MEDIA" }));

@@ -6,12 +6,30 @@
   flex-direction: column;
   gap: var(--s3);
 
+  & .mobile-back {
+    display: none;
+    align-self: flex-start;
+    margin-left: -10px;
+  }
+
   & .d-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: var(--s2);
     font-size: var(--text-body);
+
+    & .d-head-left {
+      display: flex;
+      align-items: center;
+      gap: var(--s2);
+    }
+
+    & .draft-status {
+      font-size: var(--text-xs);
+      color: var(--fgColor-muted);
+      text-box: trim-both cap alphabetic;
+    }
   }
 
   & .dedup-list {
@@ -56,15 +74,27 @@
     background: var(--bgColor-default);
     border-top: 1px solid var(--borderColor-default);
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: var(--s2);
+
+    & .btn-danger {
+      margin-right: auto;
+    }
   }
 }
 
 @media (max-width: 768px) {
   .detail-form-component {
     padding: var(--s4) var(--s4) 0;
+
+    & .mobile-back {
+      display: inline-flex;
+    }
+
+    & .desktop-close {
+      display: none;
+    }
 
     & .d-foot {
       margin: auto calc(-1 * var(--s4)) 0;
