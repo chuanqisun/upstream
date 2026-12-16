@@ -80,6 +80,12 @@ export function buildItemHref(ref: ItemRef): string {
   return `${base}?${params.toString()}`;
 }
 
+export function handleSpaLinkClick(e: MouseEvent, onNavigate: () => void): void {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  onNavigate();
+}
+
 export function renderItemRefLink(
   item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title">,
   onNavigate: (ref: ItemRef) => void,
@@ -90,11 +96,7 @@ export function renderItemRefLink(
     <a
       href=${buildItemHref(ref)}
       class=${variant === "card" ? "item-ref item-ref-card" : "item-ref"}
-      @click=${(e: MouseEvent) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        e.preventDefault();
-        onNavigate(ref);
-      }}
+      @click=${(e: MouseEvent) => handleSpaLinkClick(e, () => onNavigate(ref))}
     >
       <span class="ref-num mono tabular">${formatItemNum(item)}</span>
       <span class="lbl">${item.title}</span>

@@ -453,7 +453,7 @@ const DesignSystemComponent = component(() => {
             <span class="badge">Archived</span>
             <span class="badge">Pending</span>
             <span class="badge badge-danger">Failed</span>
-            <button type="button" class="ref-chip">#42</button>
+            <a href="#item-42" class="ref-chip">#42</a>
             <span class="ref-chip is-static">@Draft:abc123</span>
           </div>
 
@@ -631,7 +631,6 @@ Line two</textarea>
               <ul class="menu-list">
                 <li class="menu-item">Rest item</li>
                 <li class="menu-item" aria-selected="true">Selected item (aria-selected)</li>
-                <li class="menu-item" data-active="true">Active item (data-active)</li>
               </ul>
             </div>
 
@@ -668,7 +667,7 @@ Line two</textarea>
               <h4>Heading 4</h4>
               <p>
                 Body text with <strong>bold</strong>, <em>italic</em>, <del>strikethrough</del>, <code class="inline-code">inline_code()</code>,
-                <a href="#markdown">link</a>, and <button type="button" class="ref-chip">#42</button>.
+                <a href="#markdown">link</a>, and <a href="#item-42" class="ref-chip">#42</a>.
               </p>
               <pre class="code-block"><code>const x = lightDark("#fff", "#0d1117");</code></pre>
               <blockquote>

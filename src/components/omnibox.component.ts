@@ -4,7 +4,7 @@ import { BehaviorSubject, catchError, EMPTY, from, map, Observable, scan, shareR
 import { playSfx } from "../audio/sfx";
 import { formatFieldValue, formatItemNum, type KnowledgeItem } from "../domain/item";
 import { escapeRegExp, normalizeUrlForDedup } from "../domain/text";
-import { component, icon, observe, withEffect } from "../ui-kit";
+import { component, derive, icon, observe, withEffect } from "../ui-kit";
 import "./omnibox.component.css";
 import { renderItemStateIcon } from "./project-field";
 
@@ -130,6 +130,8 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
+  const activeDescendant$ = derive([menuOpen$, menuState$], (open, s) => (open && s.options.length > 0 ? `qm-opt-${s.activeIdx}` : nothing));
+
   const listView$ = menuState$.pipe(
     map(({ options, activeIdx }) =>
       options.map((opt, idx) => {
@@ -143,6 +145,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
 
         return html`
           <li
+            id=${`qm-opt-${idx}`}
             class="menu-item qm-opt"
             role="option"
             aria-selected=${String(idx === activeIdx)}
@@ -176,6 +179,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
       if (latest.options.length > 1) playSfx("nav");
       const delta = e.key === "ArrowDown" ? 1 : -1;
       setActiveIdx$.next((i, len) => (len ? (i + delta + len) % len : 0));
+      queueMicrotask(() => menuEl?.querySelector<HTMLElement>('.qm-opt[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
     } else if (e.key === "Enter") {
       e.preventDefault();
       const raw = query$.value.trim();
@@ -231,7 +235,8 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
           autocomplete="off"
           role="combobox"
           aria-expanded=${observe(menuOpen$.pipe(map(String)))}
-          aria-controls="quick-menu"
+          aria-controls="quick-menu-list"
+          aria-activedescendant=${observe(activeDescendant$)}
           aria-autocomplete="list"
           placeholder="Search or create..."
           .value=${observe(query$)}
@@ -253,8 +258,6 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
         popover="manual"
         data-sfx="none"
         class="menu quick-menu-popover"
-        role="listbox"
-        aria-label="Search and capture"
         tabindex="-1"
         ${ref((el) => {
           menuEl = (el as HTMLElement) || null;
@@ -265,7 +268,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
           <span>${observe(menuState$.pipe(map((s) => s.statusText)))}</span>
           <span><kbd>↑↓</kbd> <kbd>↵</kbd> <kbd>Esc</kbd></span>
         </div>
-        <ul class="menu-list">
+        <ul id="quick-menu-list" class="menu-list" role="listbox" aria-label="Search and capture">
           ${observe(listView$)}
         </ul>
       </div>

@@ -32,8 +32,10 @@ describe("marked GFM -> Lit renderer", () => {
     const out = flattenTemplate(renderMarkdownBlocks("### Linked Work\n- Item one #65\n- Item two #64", handlers));
     expect(out).toContain("<h3>Linked Work</h3>");
     expect(out).toContain("<ul class=md-list>");
-    expect(out).toContain(">#65</button>");
-    expect(out).toContain(">#64</button>");
+    expect(out).toContain('href=./?item=65 class="ref-chip"');
+    expect(out).toContain(">#65</a>");
+    expect(out).toContain('href=./?item=64 class="ref-chip"');
+    expect(out).toContain(">#64</a>");
   });
 
   it("renders GFM tables, task lists, strikethrough, blockquotes, and GitHub alerts", () => {
@@ -57,7 +59,8 @@ describe("marked GFM -> Lit renderer", () => {
     expect(out).toContain('type="checkbox"');
     expect(out).toContain('class="md-alert" data-kind=warning');
     expect(out).toContain('<div class="md-alert-title">Warning</div>');
-    expect(out).toContain(">#42</button>");
+    expect(out).toContain('href=./?item=42 class="ref-chip"');
+    expect(out).toContain(">#42</a>");
   });
 
   it("decodes marked HTML entities without double-escaping and blocks unsafe javascript: links", () => {
@@ -67,7 +70,8 @@ describe("marked GFM -> Lit renderer", () => {
     expect(out).toContain('with "quotes" & ');
     expect(out).not.toContain("javascript:");
     expect(out).toContain("href=https://example.com");
-    expect(out).toContain("@Draft: Draft Title");
+    expect(out).toContain('href=./?item=local%3Aabc123 class="ref-chip"');
+    expect(out).toContain("@Draft: Draft Title</a>");
   });
 
   it("renders opfs images and <details> blocks safely", () => {
@@ -84,6 +88,7 @@ describe("marked GFM -> Lit renderer", () => {
     const out = flattenTemplate(renderMarkdownBlocks(md, {}));
     expect(out).toContain("Trailing ");
     expect(out).toContain('<span class="ref-chip is-static">#65</span>');
+    expect(out).not.toContain("<a ");
     expect(out).not.toContain("<button");
   });
 });

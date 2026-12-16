@@ -123,7 +123,6 @@
       position-try-fallbacks: flip-inline, flip-block;
       min-width: max(184px, anchor-size(width));
       max-height: min(320px, 60dvh);
-      overflow-y: auto;
 
       & .filter-pop-head {
         gap: var(--s3);

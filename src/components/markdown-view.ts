@@ -3,6 +3,7 @@ import { Lexer, type Token, type Tokens } from "marked";
 import type { ItemRef } from "../domain/item";
 import "../media/media-img.element";
 import "./markdown-view.css";
+import { buildItemHref, handleSpaLinkClick } from "./project-field";
 
 const GFM_OPTS = { gfm: true, breaks: false } as const;
 const REF_RE = /(#local:[a-zA-Z0-9-]+|#\d+\b)/g;
@@ -29,8 +30,10 @@ export interface MarkdownRenderHandlers {
   onJumpItem?: (ref: ItemRef) => void;
 }
 
-function renderRefChip(label: string, onClick?: () => void): TemplateResult {
-  return onClick ? html`<button type="button" class="ref-chip" @click=${onClick}>${label}</button>` : html`<span class="ref-chip is-static">${label}</span>`;
+function renderRefChip(ref: ItemRef, label: string, onJumpItem?: (ref: ItemRef) => void): TemplateResult {
+  return onJumpItem
+    ? html`<a href=${buildItemHref(ref)} class="ref-chip" @click=${(e: MouseEvent) => handleSpaLinkClick(e, () => onJumpItem(ref))}>${label}</a>`
+    : html`<span class="ref-chip is-static">${label}</span>`;
 }
 
 function renderPlainText(text: string, handlers: MarkdownRenderHandlers): Array<string | TemplateResult> {
@@ -43,11 +46,11 @@ function renderPlainText(text: string, handlers: MarkdownRenderHandlers): Array<
       const targetId = part.slice(7);
       const title = handlers.draftTitles?.get(targetId);
       const label = title ? `@Draft: ${title.slice(0, 28)}${title.length > 28 ? "…" : ""}` : `@Draft:${targetId.slice(0, 6)}`;
-      return renderRefChip(label, handlers.onJumpItem ? () => handlers.onJumpItem!(`local:${targetId}`) : undefined);
+      return renderRefChip(`local:${targetId}`, label, handlers.onJumpItem);
     }
     if (/^#\d+$/.test(part)) {
       const num = Number(part.slice(1));
-      return renderRefChip(part, handlers.onJumpItem ? () => handlers.onJumpItem!(`${num}`) : undefined);
+      return renderRefChip(`${num}`, part, handlers.onJumpItem);
     }
     return part;
   });

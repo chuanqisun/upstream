@@ -53,13 +53,8 @@
     border: 1px solid var(--borderColor-default);
     z-index: 40;
     width: min(330px, calc(100vw - 32px));
-    overflow: hidden;
+    max-height: 210px;
     font-family: var(--fontStack-sansSerif);
-
-    & .menu-list {
-      max-height: 176px;
-      overflow-y: auto;
-    }
 
     & .cm-hash-item {
       justify-content: space-between;

@@ -51,7 +51,6 @@
   left: anchor(left);
   width: anchor-size(width);
   max-height: min(380px, 70dvh);
-  overflow-y: auto;
 
   & .qm-opt {
     justify-content: space-between;

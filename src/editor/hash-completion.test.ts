@@ -1,7 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { showTooltip } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
-import { closeHashSession, createHashCompletionExtension, hashSessionField } from "./hash-completion";
+import type { KnowledgeItem } from "../domain/item";
+import { closeHashSession, createHashCompletionExtension, hashSessionField, moveHashActive, setHashResults } from "./hash-completion";
 
 describe("CodeMirror Space-Tolerant Modal # Completion StateField", () => {
   it("triggers on # + character, stays open across subsequent spaces, and closes on Esc, newline, or deleting back to #", () => {
@@ -75,15 +76,26 @@ describe("CodeMirror Space-Tolerant Modal # Completion StateField", () => {
     expect(state.field(hashSessionField)).toBeNull();
   });
 
-  it("keeps a stable tooltip create function reference across session updates so CodeMirror updates in-place", () => {
+  it("defers tooltip mount until initial results resolve and keeps a stable tooltip create function across navigation", () => {
+    const mockItem = (n: number) => ({ localId: `id-${n}`, issueNumber: n, title: `Item ${n}`, labels: [], fields: {} }) as unknown as KnowledgeItem;
     let state = EditorState.create({ doc: "", extensions: [createHashCompletionExtension(async () => [])] });
     state = state.update({ changes: { from: 0, insert: "#f" }, selection: { anchor: 2 } }).state;
+    // Pending initial search does not flash an empty "No matches" tooltip
+    expect(state.field(hashSessionField)?.results).toBeNull();
+    expect(state.facet(showTooltip).find(Boolean)).toBeUndefined();
+
+    // Once results resolve, tooltip appears and keeps the exact same `create` reference across navigation & refinement
+    state = state.update({ effects: setHashResults.of({ query: "f", results: [mockItem(1), mockItem(2)] }) }).state;
     const tip1 = state.facet(showTooltip).find(Boolean);
     expect(tip1).toBeTruthy();
 
-    state = state.update({ changes: { from: 2, insert: "o" }, selection: { anchor: 3 } }).state;
+    state = state.update({ effects: moveHashActive.of(1) }).state;
+    expect(state.field(hashSessionField)?.activeIdx).toBe(1);
     const tip2 = state.facet(showTooltip).find(Boolean);
-    expect(tip2).toBeTruthy();
     expect(tip2!.create).toBe(tip1!.create);
+
+    state = state.update({ changes: { from: 2, insert: "o" }, selection: { anchor: 3 } }).state;
+    const tip3 = state.facet(showTooltip).find(Boolean);
+    expect(tip3!.create).toBe(tip1!.create);
   });
 });
