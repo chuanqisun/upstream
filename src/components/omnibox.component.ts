@@ -80,7 +80,8 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
 
   function setMenuOpen(open: boolean, silent = false): void {
     if (open) positionFallback();
-    if (open !== menuOpen$.value) {
+    const domOpen = menuEl?.matches?.(":popover-open") ?? menuOpen$.value;
+    if (open !== menuOpen$.value || open !== domOpen) {
       try {
         open ? menuEl?.showPopover() : menuEl?.hidePopover();
       } catch {
@@ -203,10 +204,10 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
       }
     };
     window.addEventListener("resize", onResize);
-    document.addEventListener("pointerdown", onPointerDownDoc);
+    document.addEventListener("pointerdown", onPointerDownDoc, true);
     return () => {
       window.removeEventListener("resize", onResize);
-      document.removeEventListener("pointerdown", onPointerDownDoc);
+      document.removeEventListener("pointerdown", onPointerDownDoc, true);
       focusSub.unsubscribe();
     };
   });
@@ -258,7 +259,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
         ${ref((el) => {
           menuEl = (el as HTMLElement) || null;
         })}
-        @mousedown=${(e: MouseEvent) => e.target === menuEl && e.preventDefault()}
+        @mousedown=${(e: MouseEvent) => e.preventDefault()}
       >
         <div class="menu-head">
           <span>${observe(menuState$.pipe(map((s) => s.statusText)))}</span>

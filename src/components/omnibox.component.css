@@ -46,6 +46,7 @@
   margin: var(--s1) 0 0;
   position: fixed;
   position-anchor: --omnibox-anchor;
+  inset: auto;
   top: anchor(bottom);
   left: anchor(left);
   width: anchor-size(width);
@@ -99,7 +100,7 @@
   }
 }
 
-@media (max-width: 54rem) {
+@media (max-width: 640px) {
   .omnibox-component .shortcut {
     display: none;
   }

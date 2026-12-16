@@ -1,7 +1,8 @@
 .topbar-component {
   --px: clamp(var(--s3), 2vw, var(--s4));
+  --omni-max: 26rem;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(auto, 1fr) minmax(0, var(--omni-max)) minmax(max-content, 1fr);
   align-items: center;
   gap: clamp(var(--s2), 1.5vw, var(--s3));
   min-height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
@@ -12,24 +13,28 @@
   user-select: none;
 
   & .topbar-left {
-    flex: 0 0 auto;
-    justify-self: start;
+    container-type: inline-size;
     display: flex;
     align-items: center;
+    width: 100%;
     min-width: 0;
-    max-width: 100%;
+
+    &:has(.brand) {
+      min-width: calc(24px + var(--s1) * 2);
+    }
+
+    @container (max-width: 100px) {
+      & .brand > span {
+        display: none;
+      }
+    }
   }
 
   & .topbar-center {
-    flex: 1 1 auto;
-    width: clamp(12rem, 100vw - 32rem, 26rem);
-    max-width: 40rem;
     min-width: 0;
-    margin-inline: auto;
   }
 
   & .topbar-right {
-    flex: 0 0 auto;
     justify-self: end;
     display: flex;
     align-items: center;
@@ -85,8 +90,8 @@
     }
   }
 
-  &:has(.topbar-center:focus-within) .topbar-center {
-    width: 40rem;
+  &:has(.topbar-center:focus-within) {
+    --omni-max: 40rem;
   }
 
   & .omnibox-component input {
@@ -115,7 +120,7 @@
   }
 
   & a.brand {
-    padding: var(--s1) var(--control-gap);
+    padding: var(--s1);
     border-radius: var(--radius-md);
 
     &:hover {
@@ -162,54 +167,12 @@
   }
 }
 
-/* Below 72rem, a focused omnibox yields brand text first so menu buttons stay visible */
-@media (max-width: 72rem) {
+@media (max-width: 640px) {
   .topbar-component:has(.topbar-center:focus-within) {
-    display: flex;
+    grid-template-columns: minmax(0, var(--omni-max));
+    justify-content: center;
 
-    & .topbar-left:not(:has(.brand)),
-    & .brand > span {
-      display: none;
-    }
-
-    & .topbar-center {
-      width: auto;
-    }
-
-    & a.brand {
-      padding: var(--s1);
-    }
-  }
-}
-
-/* Below 44rem, two symmetric action-width flanks cannot fit beside a centered omnibox */
-@media (max-width: 44rem) {
-  .topbar-component {
-    display: flex;
-
-    & .topbar-left:not(:has(.brand)),
-    & .brand > span {
-      display: none;
-    }
-
-    & .topbar-center {
-      width: auto;
-    }
-
-    & a.brand {
-      padding: var(--s1);
-    }
-  }
-}
-
-/* On narrow phones, hide menu buttons on focus only when they can no longer fit beside the search box */
-@media (max-width: 34rem) {
-  .topbar-component {
-    & .topbar-left {
-      display: none;
-    }
-
-    &:has(.topbar-center:focus-within) .topbar-right {
+    & :is(.topbar-left, .topbar-right) {
       display: none;
     }
   }
