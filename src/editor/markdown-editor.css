@@ -48,17 +48,18 @@
     color: var(--fgColor-subtle);
   }
 
-  & .cm-tooltip {
-    background: transparent;
-    border: none;
+  & .cm-tooltip.cm-hash-tooltip {
+    background: var(--bgColor-default);
+    border: 1px solid var(--borderColor-default);
     z-index: 40;
-  }
-
-  & .cm-hash-tooltip {
     width: min(330px, calc(100vw - 32px));
-    max-height: 200px;
-    overflow-y: auto;
+    overflow: hidden;
     font-family: var(--fontStack-sansSerif);
+
+    & .menu-list {
+      max-height: 176px;
+      overflow-y: auto;
+    }
 
     & .cm-hash-item {
       justify-content: space-between;

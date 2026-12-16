@@ -460,20 +460,18 @@ const DesignSystemComponent = component(() => {
           <div class="ds-lbl">.item-ref &amp; .item-ref-card</div>
           <div class="ds-cols">
             <div class="ds-stack ds-box">
-              <button type="button" class="item-ref"><span class="ref-num mono tabular">#42</span><span class="lbl">Inline item reference link</span></button>
-              <button type="button" class="item-ref">
+              <a href="#item-42" class="item-ref"><span class="ref-num mono tabular">#42</span><span class="lbl">Inline item reference link</span></a>
+              <a href="#item-draft" class="item-ref">
                 <span class="ref-num mono tabular">draft</span>
                 <span class="lbl">Very long truncated item title to verify ellipsis behavior inside narrow containers</span>
-              </button>
+              </a>
             </div>
             <div class="ds-stack ds-box">
-              <button type="button" class="item-ref item-ref-card">
-                <span class="ref-num mono tabular">#42</span><span class="lbl">Card item reference</span>
-              </button>
-              <button type="button" class="item-ref item-ref-card">
+              <a href="#item-42" class="item-ref item-ref-card"> <span class="ref-num mono tabular">#42</span><span class="lbl">Card item reference</span> </a>
+              <a href="#item-108" class="item-ref item-ref-card">
                 <span class="ref-num mono tabular">#108</span>
                 <span class="lbl">Very long truncated card title to verify ellipsis behavior inside narrow containers</span>
-              </button>
+              </a>
             </div>
           </div>
         </section>

@@ -133,7 +133,7 @@ export function createHashCompletionExtension(searchItems: (query: string) => Pr
     },
   });
 
-  return [hashSessionField, hashTooltipExt, queryPlugin, hashKeymap, domHandlers];
+  return [hashSessionField, hashAriaExt, hashTooltipExt, queryPlugin, hashKeymap, domHandlers];
 }
 
 function readHashQuery(doc: Text, from: number, to: number): string | null {
@@ -162,57 +162,82 @@ function el(tag: string, className: string, text?: string): HTMLElement {
   return node;
 }
 
-function renderTooltipDom(view: EditorView, session: HashSessionState): HTMLElement {
-  const box = el("div", "menu cm-hash-tooltip");
+function syncActiveItem(dom: HTMLElement, activeIdx: number): void {
+  dom.querySelectorAll<HTMLElement>(".cm-hash-item").forEach((btn, idx) => {
+    const active = idx === activeIdx;
+    btn.dataset.active = String(active);
+    btn.setAttribute("aria-selected", String(active));
+    if (active) btn.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function fillTooltipDom(dom: HTMLElement, view: EditorView, session: HashSessionState): void {
   const head = el("div", "menu-head");
   head.append(el("span", "", session.results.length ? "Link issue" : `No matches for "#${session.query}"`), el("span", "", "↑↓ ↵ Esc"));
-  box.appendChild(head);
 
-  if (session.results.length > 0) {
-    const list = el("div", "menu-list");
-    session.results.forEach((item, idx) => {
-      const btn = el("button", "menu-item cm-hash-item") as HTMLButtonElement;
-      btn.type = "button";
-      btn.dataset.active = String(idx === session.activeIdx);
-
-      const titleWrap = el("span", "cm-hash-title");
-      titleWrap.append(el("span", "cm-hash-num", item.issueNumber != null ? `#${item.issueNumber}` : "Draft"), ` ${item.title}`);
-
-      const tag = item.labels[0] || Object.values(item.fields).map(formatFieldValue).find(Boolean) || "";
-      btn.append(titleWrap, el("span", "cm-hash-tag", tag));
-      btn.onmousedown = (e) => {
-        e.preventDefault();
-        const latest = view.state.field(hashSessionField);
-        if (latest) commitHashChoice(view, latest, item);
-      };
-      list.appendChild(btn);
-    });
-    box.appendChild(list);
+  if (!session.results.length) {
+    dom.replaceChildren(head);
+    return;
   }
 
-  return box;
+  const list = el("div", "menu-list");
+  list.setAttribute("role", "listbox");
+  session.results.forEach((item, idx) => {
+    const btn = el("button", "menu-item cm-hash-item") as HTMLButtonElement;
+    btn.type = "button";
+    btn.id = `cm-hash-opt-${idx}`;
+    btn.setAttribute("role", "option");
+    const active = idx === session.activeIdx;
+    btn.dataset.active = String(active);
+    btn.setAttribute("aria-selected", String(active));
+
+    const titleWrap = el("span", "cm-hash-title");
+    titleWrap.append(el("span", "cm-hash-num", item.issueNumber != null ? `#${item.issueNumber}` : "Draft"), ` ${item.title}`);
+
+    const tag = item.labels[0] || Object.values(item.fields).map(formatFieldValue).find(Boolean) || "";
+    btn.append(titleWrap, el("span", "cm-hash-tag", tag));
+    btn.onmousedown = (e) => {
+      e.preventDefault();
+      const latest = view.state.field(hashSessionField);
+      if (latest) commitHashChoice(view, latest, item);
+    };
+    list.appendChild(btn);
+  });
+  dom.replaceChildren(head, list);
 }
+
+// Stable module-level reference: CodeMirror matches existing tooltips via `other.create === tip.create`
+// so `update()` runs in-place instead of destroying and recreating the DOM (which resets scrollTop to 0).
+function createHashTooltipView(view: EditorView) {
+  const dom = el("div", "menu cm-hash-tooltip");
+  const initial = view.state.field(hashSessionField);
+  if (initial) fillTooltipDom(dom, view, initial);
+  return {
+    dom,
+    update(update: ViewUpdate) {
+      const next = update.state.field(hashSessionField);
+      const prev = update.startState.field(hashSessionField);
+      if (!next) return;
+      if (prev?.query !== next.query || prev?.results !== next.results) {
+        fillTooltipDom(dom, update.view, next);
+        syncActiveItem(dom, next.activeIdx);
+      } else if (prev?.activeIdx !== next.activeIdx) {
+        syncActiveItem(dom, next.activeIdx);
+      }
+    },
+  };
+}
+
+const hashAriaExt = EditorView.contentAttributes.compute([hashSessionField], (state) => {
+  const s = state.field(hashSessionField);
+  if (!s) return {};
+  const attrs: Record<string, string> = { "aria-autocomplete": "list", "aria-expanded": "true" };
+  if (s.results.length) attrs["aria-activedescendant"] = `cm-hash-opt-${s.activeIdx}`;
+  return attrs;
+});
 
 const hashTooltipExt = showTooltip.compute([hashSessionField], (state): Tooltip | null => {
   const session = state.field(hashSessionField);
   if (!session) return null;
-
-  return {
-    pos: session.from,
-    above: false,
-    strictSide: false,
-    create(view) {
-      const dom = renderTooltipDom(view, session);
-      return {
-        dom,
-        update(update) {
-          const next = update.state.field(hashSessionField);
-          const prev = update.startState.field(hashSessionField);
-          if (next && (prev?.query !== next.query || prev?.activeIdx !== next.activeIdx || prev?.results !== next.results)) {
-            dom.replaceChildren(...renderTooltipDom(update.view, next).childNodes);
-          }
-        },
-      };
-    },
-  };
+  return { pos: session.from, above: false, strictSide: false, create: createHashTooltipView };
 });

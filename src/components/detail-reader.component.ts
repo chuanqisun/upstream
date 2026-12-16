@@ -20,7 +20,7 @@ import { CommentThreadComponent } from "./comment-thread.component";
 import { ConflictPanelComponent } from "./conflict-panel.component";
 import "./detail-reader.component.css";
 import { renderMarkdownBlocks } from "./markdown-view";
-import { formatFullTimestamp, itemStateMeta, renderFieldValue, renderItemRefButton, renderLabelPill } from "./project-field";
+import { formatFullTimestamp, itemStateMeta, renderFieldValue, renderItemRefLink, renderLabelPill } from "./project-field";
 
 function resolveItemViewNumber(
   item: KnowledgeItem,
@@ -61,7 +61,7 @@ function renderBacklinkGroup(title: string, items: readonly KnowledgeItem[], onJ
   return html`
     <div class="bl-col">
       <div class="bl-h"><span>${title}</span><span class="counter">${items.length}</span></div>
-      ${items.length ? items.map((o) => renderItemRefButton(o, onJump, "card")) : html`<span class="bl-empty">None</span>`}
+      ${items.length ? items.map((o) => renderItemRefLink(o, onJump, "card")) : html`<span class="bl-empty">None</span>`}
     </div>
   `;
 }

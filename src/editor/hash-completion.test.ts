@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state";
+import { showTooltip } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
-import { closeHashSession, hashSessionField } from "./hash-completion";
+import { closeHashSession, createHashCompletionExtension, hashSessionField } from "./hash-completion";
 
 describe("CodeMirror Space-Tolerant Modal # Completion StateField", () => {
   it("triggers on # + character, stays open across subsequent spaces, and closes on Esc, newline, or deleting back to #", () => {
@@ -72,5 +73,17 @@ describe("CodeMirror Space-Tolerant Modal # Completion StateField", () => {
     let state = EditorState.create({ doc: "https://example.com/page", extensions: [hashSessionField] });
     state = state.update({ changes: { from: 24, insert: "#sec" }, selection: { anchor: 28 } }).state;
     expect(state.field(hashSessionField)).toBeNull();
+  });
+
+  it("keeps a stable tooltip create function reference across session updates so CodeMirror updates in-place", () => {
+    let state = EditorState.create({ doc: "", extensions: [createHashCompletionExtension(async () => [])] });
+    state = state.update({ changes: { from: 0, insert: "#f" }, selection: { anchor: 2 } }).state;
+    const tip1 = state.facet(showTooltip).find(Boolean);
+    expect(tip1).toBeTruthy();
+
+    state = state.update({ changes: { from: 2, insert: "o" }, selection: { anchor: 3 } }).state;
+    const tip2 = state.facet(showTooltip).find(Boolean);
+    expect(tip2).toBeTruthy();
+    expect(tip2!.create).toBe(tip1!.create);
   });
 });

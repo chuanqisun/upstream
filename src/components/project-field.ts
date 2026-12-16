@@ -70,16 +70,35 @@ export function renderItemStateIcon(item: Pick<KnowledgeItem, "state" | "issueNu
   return html`<span class="state-ic" data-state=${meta.kind}>${icon(meta.iconName, size)}</span>`;
 }
 
-export function renderItemRefButton(
+export function buildItemHref(ref: ItemRef): string {
+  const params = new URLSearchParams();
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("demo") === "true") {
+    params.set("demo", "true");
+  }
+  params.set("item", ref);
+  const base = typeof location !== "undefined" ? location.pathname : "./";
+  return `${base}?${params.toString()}`;
+}
+
+export function renderItemRefLink(
   item: Pick<KnowledgeItem, "localId" | "issueNumber" | "title">,
-  onClick: (ref: ItemRef) => void,
+  onNavigate: (ref: ItemRef) => void,
   variant: "inline" | "card" = "inline",
 ): TemplateResult {
+  const ref = itemRefFromItem(item);
   return html`
-    <button type="button" class=${variant === "card" ? "item-ref item-ref-card" : "item-ref"} @click=${() => onClick(itemRefFromItem(item))}>
+    <a
+      href=${buildItemHref(ref)}
+      class=${variant === "card" ? "item-ref item-ref-card" : "item-ref"}
+      @click=${(e: MouseEvent) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        onNavigate(ref);
+      }}
+    >
       <span class="ref-num mono tabular">${formatItemNum(item)}</span>
       <span class="lbl">${item.title}</span>
-    </button>
+    </a>
   `;
 }
 

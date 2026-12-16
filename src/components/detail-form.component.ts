@@ -9,7 +9,7 @@ import type { WorkspaceStore } from "../state/workspace-store";
 import { component, derive, observe, renderFlash, renderPillPicker, slice, withEffect } from "../ui-kit";
 import "./detail-form.component.css";
 import { MarkdownFieldComponent } from "./markdown-field.component";
-import { labelColorCss, renderFieldControl, renderItemRefButton } from "./project-field";
+import { labelColorCss, renderFieldControl, renderItemRefLink } from "./project-field";
 
 export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; ui: UiStore }) => {
   const newLabelText$ = new BehaviorSubject<string>("");
@@ -70,7 +70,7 @@ export const DetailFormComponent = component(({ ws, ui }: { ws: WorkspaceStore; 
         title: res.exact.length > 0 ? `Exact match (${res.exact.length})` : `Similar (${res.similar.length})`,
         body: html`
           <div class="dedup-list">
-            ${res.exact.map((it) => renderItemRefButton(it, jump))} ${res.similar.slice(0, 3).map((it) => renderItemRefButton(it, jump))}
+            ${res.exact.map((it) => renderItemRefLink(it, jump))} ${res.similar.slice(0, 3).map((it) => renderItemRefLink(it, jump))}
           </div>
         `,
       });
