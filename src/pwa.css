@@ -1,4 +1,4 @@
-/* Progressive-enhancement PWA chrome: iOS inset root fill, update button, and WCO titlebar. */
+/* Progressive-enhancement PWA chrome: iOS inset root fill and update button. */
 
 :root {
   background: var(--bgColor-inset);
@@ -13,25 +13,5 @@ up-pwa-update {
     border-color: var(--fgColor-accent);
     background: var(--bgColor-accent-muted);
     color: var(--fgColor-accent);
-  }
-}
-
-@media (display-mode: window-controls-overlay) {
-  .app-component > .topbar-component {
-    min-height: max(var(--topbar-h), env(titlebar-area-height, 0px));
-    padding-inline: calc(env(titlebar-area-x, 0px) + var(--s3)) calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--s3));
-    app-region: drag;
-    -webkit-app-region: drag;
-
-    & :is(a, button, input, .omnibox-component) {
-      app-region: no-drag;
-      -webkit-app-region: no-drag;
-    }
-  }
-}
-
-@media (display-mode: window-controls-overlay) and (min-width: 861px) {
-  .app-component > .topbar-component {
-    grid-template-columns: minmax(0, 1fr) minmax(240px, 560px) minmax(max-content, 1fr);
   }
 }

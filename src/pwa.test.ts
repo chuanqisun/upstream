@@ -496,7 +496,7 @@ describe("Single-source tokens, icons, and decoupling contract", () => {
     expect(topbarTs).not.toMatch(/updateAvailable|onApplyUpdate/);
 
     const pwaCss = readFileSync(resolve(ROOT, "src/pwa.css"), "utf8");
-    expect(pwaCss).toContain("@media (display-mode: window-controls-overlay)");
+    expect(pwaCss).not.toMatch(/window-controls-overlay|titlebar-area|app-region/);
     expect(pwaCss).not.toMatch(/max-width:\s*(860|640)px/);
   });
 
@@ -564,7 +564,6 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
       start_url: "/upstream/",
       scope: "/upstream/",
       display: "standalone",
-      display_override: ["window-controls-overlay", "standalone"],
       launch_handler: { client_mode: ["focus-existing", "auto"] },
       background_color: canvas.dark,
       theme_color: inset.dark,
@@ -575,6 +574,7 @@ describe("Built PWA artifacts & live Service Worker execution (dist/)", () => {
       ],
     });
 
+    expect(manifest.display_override).toBeUndefined();
     const swSrc = readFileSync(resolve(DIST, "sw.js"), "utf8");
     const entries = [...swSrc.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g)].map((m) => ({
       url: m[1],

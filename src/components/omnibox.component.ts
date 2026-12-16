@@ -95,6 +95,7 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
   function executeOption(opt: QuickOption | undefined): void {
     if (!opt) return;
     setMenuOpen(false, true);
+    inputEl?.blur();
     if (opt.kind === "item") {
       playSfx("click", "tap");
       props.onSelectItem(opt.item);
@@ -196,7 +197,10 @@ export const OmniboxComponent = component((props: OmniboxProps) => {
     const onResize = () => menuOpen$.value && positionFallback();
     const onPointerDownDoc = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (menuOpen$.value && (!target || (!wrapEl?.contains(target) && !menuEl?.contains(target)))) setMenuOpen(false);
+      if (!target || (!wrapEl?.contains(target) && !menuEl?.contains(target))) {
+        if (menuOpen$.value) setMenuOpen(false);
+        if (document.activeElement === inputEl) inputEl?.blur();
+      }
     };
     window.addEventListener("resize", onResize);
     document.addEventListener("pointerdown", onPointerDownDoc);

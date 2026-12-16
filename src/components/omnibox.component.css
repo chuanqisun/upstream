@@ -99,15 +99,8 @@
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 54rem) {
   .omnibox-component .shortcut {
     display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  [popover].quick-menu-popover {
-    left: var(--s2);
-    width: calc(100vw - var(--s4));
   }
 }

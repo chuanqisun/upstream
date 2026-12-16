@@ -78,7 +78,7 @@ export const TopbarComponent = component((props: TopbarProps) => {
 
   return html`
     <header class="topbar-component">
-      ${observe(brandView$)}
+      <div class="topbar-left">${observe(brandView$)}</div>
 
       <div class="topbar-center">
         ${OmniboxComponent({

@@ -59,7 +59,6 @@ export default defineConfig({
         start_url: BASE,
         scope: BASE,
         display: "standalone",
-        display_override: ["window-controls-overlay", "standalone"],
         launch_handler: {
           client_mode: ["focus-existing", "auto"],
         },
