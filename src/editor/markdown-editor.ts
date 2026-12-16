@@ -35,10 +35,9 @@ const primerHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading], color: "var(--syn-heading)", fontWeight: "600" },
   { tag: tags.strong, fontWeight: "600", color: "var(--fgColor-default)" },
   { tag: tags.emphasis, fontStyle: "italic", color: "var(--fgColor-default)" },
-  { tag: tags.monospace, color: "var(--fgColor-default)", backgroundColor: "var(--syn-code-bg)" },
   { tag: [tags.link, tags.url], color: "var(--fgColor-accent)", textDecoration: "underline" },
   { tag: [tags.keyword, tags.operator], color: "var(--syn-keyword)", fontWeight: "500" },
-  { tag: [tags.string, tags.number], color: "var(--syn-string)" },
+  { tag: [tags.string, tags.number, tags.monospace], color: "var(--syn-string)" },
   { tag: [tags.comment, tags.quote, tags.meta], color: "var(--syn-comment)" },
 ]);
 

@@ -85,7 +85,6 @@
   --syn-keyword: light-dark(#cf222e, #ff7b72);
   --syn-string: light-dark(#0a3069, #a5d6ff);
   --syn-comment: light-dark(#59636e, #8b949e);
-  --syn-code-bg: light-dark(rgba(175, 184, 193, 0.2), rgba(110, 118, 129, 0.22));
 }
 
 :root[data-color-mode="dark"] {
