@@ -1,5 +1,6 @@
 import { BehaviorSubject, combineLatest, distinctUntilChanged, map, shareReplay, type Observable, type ObservedValueOf } from "rxjs";
 
+/** Combines multiple observables via a projection, deduplicating and sharing the latest value. */
 export function derive<const T extends readonly Observable<unknown>[], R>(
   sources: T,
   project: (...values: { [K in keyof T]: ObservedValueOf<T[K]> }) => R,
@@ -12,6 +13,7 @@ export function derive<const T extends readonly Observable<unknown>[], R>(
   );
 }
 
+/** Projects a single observable, deduplicating and sharing the latest derived value. */
 export function slice<T, R>(source$: Observable<T>, project: (value: T) => R, equals?: (a: R, b: R) => boolean): Observable<R> {
   return source$.pipe(map(project), distinctUntilChanged(equals), shareReplay({ bufferSize: 1, refCount: true }));
 }
@@ -30,6 +32,7 @@ export interface AsyncTask<TArgs extends unknown[], TResult> {
   reset(value?: TResult | null): void;
 }
 
+/** Wraps an async function with reactive pending/error/value state and single or latest-wins concurrency. */
 export function createAsyncTask<TArgs extends unknown[], TResult>(
   work: (...args: TArgs) => Promise<TResult>,
   opts?: { mode?: "single" | "latest"; initialValue?: TResult | null },
